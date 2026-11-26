@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Client;
+use App\Models\Task;
 use App\Models\User;
 use App\Models\WorkJob;
 use Illuminate\Http\Request;
@@ -50,10 +51,15 @@ class JobController extends Controller
 
     public function show(WorkJob $job)
     {
-        $job->load(['client', 'manager', 'latestUpdate']);
+        $job->load(['client', 'manager', 'latestUpdate', 'jobTasks.task']);
         $updates = $job->updates()->with('author')->latest()->orderByDesc('id')->paginate(12);
 
-        return view('job', ['job' => $job, 'updates' => $updates, 'statuses' => self::STATUSES]);
+        return view('job', [
+            'job' => $job,
+            'updates' => $updates,
+            'statuses' => self::STATUSES,
+            'catalogue' => request()->user()->canManageJobs() ? Task::where('is_active', true)->orderBy('name')->get() : collect(),
+        ]);
     }
 
     public function store(Request $request)

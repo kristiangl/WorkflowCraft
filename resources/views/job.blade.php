@@ -16,6 +16,7 @@
         <div><dt>Budget amount</dt><dd>{{ $job->budget_amount === null ? '—' : '$' . number_format($job->budget_amount, 2) }}</dd></div>
     </dl>
 </section>
+@include('partials.job-tasks')
 <div class="detail-grid">
     <section class="panel padded" id="history">
         <h2>Status history</h2>

@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\JobController;
+use App\Http\Controllers\TaskController;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Route;
@@ -29,6 +30,13 @@ Route::middleware('auth')->group(function () {
     Route::get('/jobs/{job}/edit', [JobController::class, 'edit'])->name('jobs.edit');
     Route::put('/jobs/{job}', [JobController::class, 'update'])->name('jobs.update');
     Route::post('/jobs/{job}/updates', [JobController::class, 'postUpdate'])->name('jobs.post-update');
+
+    Route::get('/tasks', [TaskController::class, 'index'])->name('tasks.index');
+    Route::post('/tasks', [TaskController::class, 'save'])->name('tasks.store');
+    Route::put('/tasks/{task}', [TaskController::class, 'save'])->name('tasks.update');
+    Route::post('/jobs/{job}/tasks', [TaskController::class, 'attach'])->name('jobs.tasks.store');
+    Route::put('/jobs/{job}/tasks/{jobTask}', [TaskController::class, 'updateAssignment'])
+        ->scopeBindings()->name('jobs.tasks.update');
 
     Route::post('/logout', function (Request $request) {
         Auth::logout();

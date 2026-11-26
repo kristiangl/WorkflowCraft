@@ -26,6 +26,11 @@ class WorkJob extends Model
         return $this->hasMany(JobStatusUpdate::class);
     }
 
+    public function jobTasks(): HasMany
+    {
+        return $this->hasMany(JobTask::class);
+    }
+
     public function latestUpdate(): HasOne
     {
         return $this->hasOne(JobStatusUpdate::class)->ofMany(['created_at' => 'max', 'id' => 'max']);
