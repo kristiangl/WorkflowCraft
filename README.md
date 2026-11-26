@@ -51,7 +51,7 @@ The original ZIP remains the source for staff, timesheets, invoices, payments, c
 
 ## Current scope
 
-Hours used are maintained on each job and power the hours budget bar in the overview and wallboard. Budget amounts and billing methods are recorded for future use.
+The overview and wallboard use starting hours plus approved timesheet hours from the optional cutover date. Existing jobs retain their previous manual total until a date is set. Enter only hours from before the chosen date in Starting hours. Set starting hours to zero to count a job entirely from timesheets. Budget amounts and billing methods are recorded for future use.
 
 ### Reusable tasks and job rates
 
@@ -63,7 +63,7 @@ A job task inherits the catalogue charge-out rate unless it has an explicit over
 
 Open **Timesheets** to log hours against an open job task, see daily totals and submit a Monday-to-Sunday week for review. Confirm or correct hours before submitting. A manager or administrator can approve the week or return it with a note. Returned weeks become editable. Submitted and approved weeks are locked.
 
-Administrators can set each user's base pay rate under **Organisation**. An entry captures the staff pay rate and the task's effective charge-out rate. Changes to the hours or notes keep those rates. Changing the selected job task captures current rates. The pay multiplier applies to labour cost and can also be applied to charge-out. Approved time is recorded on timesheets. The dashboard's manually maintained hours, payroll, invoices and historical WorkflowMax time are pending integration.
+Administrators can set each user's base pay rate under **Organisation**. An entry captures the staff pay rate and the task's effective charge-out rate. Changes to the hours or notes keep those rates. Changing the selected job task captures current rates. The pay multiplier applies to labour cost and can also be applied to charge-out. Approved time is recorded on timesheets. Managers can review submitted weeks and find currently approved or returned weeks in the review queue. Payroll, invoices and historical WorkflowMax time are pending integration.
 
 
 ## WorkflowMax reference and implementation sequence

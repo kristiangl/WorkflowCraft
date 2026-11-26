@@ -26,10 +26,12 @@ class TimesheetController extends Controller
     public function queue(Request $request)
     {
         $this->manager($request);
-        $sheets = TimesheetWeek::where('status', 'submitted')->with('user')->withSum('entries', 'hours')
-            ->orderBy('submitted_at')->orderBy('id')->paginate(20);
+        $data = $request->validate(['status' => 'nullable|in:submitted,approved,returned']);
+        $status = $data['status'] ?? 'submitted';
+        $sheets = TimesheetWeek::where('status', $status)->with('user')->withSum('entries', 'hours')
+            ->orderByDesc('week_start')->orderBy('id')->paginate(20)->withQueryString();
 
-        return view('timesheets.queue', compact('sheets'));
+        return view('timesheets.queue', compact('sheets', 'status'));
     }
 
     public function review(Request $request, TimesheetWeek $sheet)

@@ -20,7 +20,7 @@ class TimesheetTest extends TestCase
         $staff = User::factory()->create(['is_active' => true, 'base_pay_rate' => 40]);
         $admin = User::factory()->create(['role' => 'admin', 'is_active' => true]);
         $client = Client::create(['name' => 'Example client']);
-        $job = WorkJob::create(['client_id' => $client->id, 'job_number' => 'W-1', 'name' => 'Survey']);
+        $job = WorkJob::create(['client_id' => $client->id, 'job_number' => 'W-1', 'name' => 'Survey', 'hours_used' => 8, 'budget_hours' => 10, 'timesheet_budget_from' => '2026-01-07']);
         $task = Task::create(['name' => 'Site work', 'default_billable_rate' => 100]);
         $assignment = $job->jobTasks()->create(['task_id' => $task->id, 'override_billable_rate' => 125]);
         $date = '2026-01-06';
@@ -39,6 +39,7 @@ class TimesheetTest extends TestCase
         $this->post(route('timesheets.submit', $sheet))->assertRedirect();
         $this->put(route('timesheets.update', $entry), $fields)->assertConflict();
         $this->get(route('timesheets.queue'))->assertForbidden();
+        $this->assertSame(8.0, $job->fresh()->budgetHoursUsed());
 
         $this->actingAs($admin)->get(route('timesheets.queue'))->assertOk()->assertSee($staff->name);
         $this->put(route('timesheets.update', $entry), $fields)->assertNotFound();
@@ -55,6 +56,15 @@ class TimesheetTest extends TestCase
         $this->post(route('timesheets.submit', $sheet))->assertRedirect();
         $this->actingAs($admin)->post(route('timesheets.decide', $sheet), ['decision' => 'approved'])->assertRedirect();
         $this->assertSame('approved', $sheet->fresh()->status);
+        $this->get(route('timesheets.queue', ['status' => 'approved']))->assertOk()->assertSee($staff->name);
+        $this->assertSame(10.5, $job->fresh()->budgetHoursUsed());
+        $this->assertSame(105, $job->fresh()->budgetPercent());
+        $this->assertSame(1, WorkJob::overHoursBudget()->count());
+        $this->get(route('dashboard'))->assertOk()->assertSee('10.5 / 10 h');
+        $this->get(route('jobs.show', $job))->assertOk()->assertSee('8 h starting + 2.5 h approved');
+        $job->update(['timesheet_budget_from' => null]);
+        $this->assertSame(8.0, $job->fresh()->budgetHoursUsed());
+        $this->assertSame(0, WorkJob::overHoursBudget()->count());
         $this->actingAs($staff)->delete(route('timesheets.delete', $entry))->assertConflict();
     }
 }

@@ -52,6 +52,7 @@
                     @forelse($jobs as $job)
                         @php($status = $job->latestUpdate)
                         @php($percent = $job->budgetPercent())
+                        @php($overBudget = $percent !== null && $job->budgetHoursUsed() > (float) $job->budget_hours)
                         <tr wire:key="job-{{ $job->id }}">
                             <td><span class="job-number">{{ $job->job_number }}</span><strong>{{ $job->name }}</strong></td>
                             <td>{{ $job->client->name }}</td>
@@ -59,8 +60,8 @@
                             <td>@if($job->manager)<span class="person"><span class="avatar">{{ mb_substr($job->manager->name, 0, 1) }}</span>{{ $job->manager->name }}</span>@else — @endif</td>
                             <td>
                                 @if($percent !== null)
-                                    <div class="budget-values"><span>{{ rtrim(rtrim(number_format($job->hours_used, 2), '0'), '.') }} / {{ rtrim(rtrim(number_format($job->budget_hours, 2), '0'), '.') }} h</span><b @class(['over' => $percent > 100])>{{ $percent }}%</b></div>
-                                    <progress @class(['over' => $percent > 100]) max="100" value="{{ min($percent, 100) }}" aria-label="Hours budget used"></progress>
+                                    <div class="budget-values"><span>{{ rtrim(rtrim(number_format($job->budgetHoursUsed(), 2), '0'), '.') }} / {{ rtrim(rtrim(number_format($job->budget_hours, 2), '0'), '.') }} h</span><b @class(['over' => $overBudget])>{{ $percent }}%</b></div>
+                                    <progress @class(['over' => $overBudget]) max="100" value="{{ min($percent, 100) }}" aria-label="Hours budget used"></progress>
                                 @else <span class="muted">No hours budget</span> @endif
                             </td>
                             <td>

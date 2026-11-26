@@ -51,7 +51,7 @@ class JobController extends Controller
 
     public function show(WorkJob $job)
     {
-        $job->load(['client', 'manager', 'latestUpdate', 'jobTasks.task']);
+        $job = WorkJob::withBudgetHours()->with(['client', 'manager', 'latestUpdate', 'jobTasks.task'])->findOrFail($job->id);
         $updates = $job->updates()->with('author')->latest()->orderByDesc('id')->paginate(12);
 
         return view('job', [
@@ -116,6 +116,7 @@ class JobController extends Controller
             'budget_hours' => ['nullable', 'numeric', 'min:0', 'max:99999999.99', 'decimal:0,2'],
             'budget_amount' => ['nullable', 'numeric', 'min:0', 'max:9999999999.99', 'decimal:0,2'],
             'hours_used' => ['required', 'numeric', 'min:0', 'max:99999999.99', 'decimal:0,2'],
+            'timesheet_budget_from' => ['nullable', 'date_format:Y-m-d'],
             'show_on_dashboard' => ['required', 'boolean'],
         ]);
 

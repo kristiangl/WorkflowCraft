@@ -37,7 +37,7 @@ class JobBoard extends Component
         $base = WorkJob::query()->unless($this->directory, fn ($query) => $query
             ->where('show_on_dashboard', true)->whereIn('state', ['active', 'on_hold']));
         $search = '%'.trim($this->search).'%';
-        $jobs = (clone $base)->with(['client', 'manager', 'latestUpdate'])
+        $jobs = (clone $base)->withBudgetHours()->with(['client', 'manager', 'latestUpdate'])
             ->when(trim($this->search) !== '', fn ($query) => $query->where(fn ($query) => $query
                 ->where('name', 'like', $search)
                 ->orWhere('job_number', 'like', $search)
@@ -54,7 +54,7 @@ class JobBoard extends Component
                 'Active jobs' => (clone $base)->where('state', 'active')->count(),
                 'Waiting on client' => (clone $base)->whereHas('latestUpdate', fn ($query) => $query->where('status_label', 'Waiting on client'))->count(),
                 'Ready to invoice' => (clone $base)->whereHas('latestUpdate', fn ($query) => $query->where('status_label', 'Ready to invoice'))->count(),
-                'Over budget' => (clone $base)->where('budget_hours', '>', 0)->whereColumn('hours_used', '>', 'budget_hours')->count(),
+                'Over budget' => (clone $base)->overHoursBudget()->count(),
             ],
         ]);
     }

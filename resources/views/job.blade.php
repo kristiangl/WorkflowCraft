@@ -12,7 +12,10 @@
         <div><dt>Lead</dt><dd>{{ $job->manager?->name ?? 'Unassigned' }}</dd></div>
         <div><dt>Job state</dt><dd>{{ Str::headline($job->state) }}</dd></div>
         <div><dt>Billing</dt><dd>{{ $job->billing_type === 'fixed_fee' ? 'Fixed fee' : 'Time & materials' }}</dd></div>
-        <div><dt>Hours used / budget</dt><dd>{{ (float) $job->hours_used }} h / {{ $job->budget_hours === null ? '—' : (float) $job->budget_hours . ' h' }}</dd></div>
+        <div><dt>Hours used / budget</dt><dd>{{ $job->budgetHoursUsed() }} h / {{ $job->budget_hours === null ? '—' : (float) $job->budget_hours . ' h' }}</dd></div>
+        @if($job->timesheet_budget_from)
+            <div><dt>Hours breakdown</dt><dd>{{ (float) $job->hours_used }} h starting + {{ $job->countedTimesheetHours() }} h approved</dd><small>From {{ \Illuminate\Support\Carbon::parse($job->timesheet_budget_from)->format('j M Y') }}</small></div>
+        @endif
         <div><dt>Budget amount</dt><dd>{{ $job->budget_amount === null ? '—' : '$' . number_format($job->budget_amount, 2) }}</dd></div>
     </dl>
 </section>
