@@ -1,0 +1,6 @@
+Options -Indexes
+DirectoryIndex index.php
+RewriteEngine On
+RewriteRule ^(?:workflowcraft-app\.zip(?:\.sha256)?|workflowcraft-version)$ - [F,L,NC]
+RewriteRule ^index\.php$ - [L]
+RewriteRule ^ index.php [L]

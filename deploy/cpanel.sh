@@ -71,12 +71,19 @@ mutation_started=true
 umask 022
 rsync -a --no-perms --delete --exclude='/.git/' --exclude='/.env*' --exclude='/vendor/' --exclude='/node_modules/' \
     --exclude='/storage/' --exclude='/bootstrap/cache/' --exclude='/database/*.sqlite*' \
-    --exclude='/public/storage' --exclude='/.workflowcraft-*' \
+    --exclude='/public/storage' --exclude='/.htaccess' --exclude='/.workflowcraft-*' \
     "$source_path/" "$deploy_path/"
 
 mkdir -p bootstrap/cache storage/app/private storage/app/public storage/framework/{cache/data,sessions,views} storage/logs
 
-"$php_bin" "$composer_bin" install --no-dev --optimize-autoloader --no-interaction
+if [[ ${WORKFLOWCRAFT_PREBUILT:-0} == 1 ]]; then
+    test -f "$source_path/vendor/autoload.php"
+    rsync -a --no-perms --delete "$source_path/vendor/" "$deploy_path/vendor/"
+    "$php_bin" artisan clear-compiled
+    "$php_bin" artisan package:discover
+else
+    "$php_bin" "$composer_bin" install --no-dev --optimize-autoloader --no-interaction
+fi
 "$php_bin" artisan config:clear
 "$php_bin" artisan migrate --force
 "$php_bin" artisan config:cache

@@ -38,7 +38,30 @@ Requires PHP 8.2+ with mbstring, Composer, and PDO SQLite or MySQL. Composer che
 4. Complete the first-launch wizard in the browser after starting the server. Alternatively, seed sample jobs locally with php artisan db:seed --class=DemoSeeder and sign in with demo@workflowcraft.test and workflowcraft-local.
 5. Run `php artisan serve` and open [the local app](http://127.0.0.1:8000).
 
-## Deploy on cPanel
+## Install from a release ZIP
+
+Use a dedicated domain or subdomain on an Apache/PHP host with PHP 8.2+, ZIP, mbstring, and PDO SQLite. The PHP process must be able to create a private directory in the hosting account. Git, Composer, and Node are unnecessary for this installation path.
+
+1. In [GitHub Releases](https://github.com/kristiangl/WorkflowCraft/releases), download **workflowcraft-install.zip** from a published release. Choose the named asset rather than GitHub’s automatically generated source ZIP.
+2. Upload the ZIP with your host’s file manager. Extract its contents directly into the empty document root for the domain. Enable hidden-file display and check that `.htaccess` was extracted beside `index.php`. Remove the outer ZIP after extraction.
+3. Open the domain. Enter its HTTPS origin, such as `https://work.example.com`. The installer prepares the application, generates its key and creates a SQLite database in a private directory outside the web root.
+4. Complete the organisation wizard to create the first administrator. Complete these steps before making the fresh site publicly reachable.
+
+On a typical cPanel account the private directory is a hidden `.workflowcraft-…` directory in the account home. A hosting administrator can set `WORKFLOWCRAFT_PRIVATE_PATH` to a dedicated path outside every domain’s document root. Keep it stable after installation. If the host restricts PHP to the document root, request a private writable path or use the manual installation with a `public/` document root.
+
+### Update a ZIP installation
+
+Use the host’s Terminal or SSH from the private application directory:
+
+```sh
+bash deploy/update-zip.sh v0.2.0
+```
+
+Choose a newer published version. The command downloads the prebuilt payload, checks its SHA-256 receipt and version, then runs the backup-first updater. The host needs Bash, PHP CLI, rsync, tar, unzip, flock and a downloader. For a private source repository, authenticate GitHub CLI with read access and set `WORKFLOWCRAFT_PRIVATE_RELEASES=1`. For public releases the downloader is curl.
+
+The script updates the private application. The entry point and Apache rules in the public root are stable. If a release explicitly changes those files, refresh them from its installer ZIP after the private update succeeds.
+
+## Alternative deployment with cPanel Git Version Control
 
 Use cPanel Git Version Control to check out the repository. The deployment script expects Composer, rsync, and a compatible PHP CLI. Its default application directory is `~/workflowcraft`. You can configure the paths with `WORKFLOWCRAFT_DEPLOY_PATH`, `WORKFLOWCRAFT_PHP_BIN`, and `WORKFLOWCRAFT_COMPOSER_BIN` in the deployment process environment.
 
@@ -67,18 +90,18 @@ A failed backup aborts the update before application files are changed. If an up
 ## Roadmap
 
 - **Multiple organisations** are available. Administrators can create organisations and separate email accounts. An existing account can accept invitations and switch workspaces. Roles and base pay rates are per membership.
-- **Historical WorkflowMax migration**. Resolve staff identities and job task assignments explicitly before importing historical time. Then add contacts, expenses, invoices and payments with reconciliation.
-- **Account security, payroll and billing**. Add authenticator-app 2FA, passkeys, per-staff leave accrual, invoicing and reporting.
+- **Historical WorkflowMax migration**. Historical time import is available for matched records. Contact, expense, invoice and payment imports still need reconciliation and destination modules.
+- **Payroll and billing**. Add per-staff leave accrual, invoicing and reporting.
 
 ## First launch and WorkflowMax import
 
-A fresh installation opens the setup wizard. The first step creates the organisation and signs in its first administrator. The next step lets the administrator add staff and managers, then continue to the optional WorkflowMax import. Existing installations keep their accounts and can name the organisation from **Organisation** in the sidebar. Each installation has one organisation.
+A fresh installation opens the setup wizard. The first step creates the organisation and signs in its first administrator. The next step lets the administrator add staff and managers, then continue to the optional WorkflowMax import. Existing installations keep their accounts and can name the organisation from **Organisation** in the sidebar. Administrators can create additional organisations under Switch organisation and invite existing accounts by email.
 
-Complete first-launch setup before making a fresh installation publicly reachable. The browser setup route closes once an account exists. Sign-in remains password-based until the planned authenticator and passkey work lands.
+Complete first-launch setup before making a fresh installation publicly reachable. The browser setup route closes once an account exists. After setup, open **Account security** to enrol an authenticator app or register a passkey.
 
 The administrator can select a WorkflowMax by BlueRock organisation-export ZIP and preview it before importing. The current mapping uses `clients.csv`, `jobs.csv`, `job_statuses.csv`, `tasks.csv`, and `job_tasks.csv`. It imports names, job numbers and state, catalogue charge-out rates, and job task labels, estimates, overrides, billability and completion. Import is one-time and requires an empty client, job and task catalogue. ZIPs are parsed from temporary uploads and are never extracted into the application directories.
 
-The original ZIP remains the source for staff, timesheets, invoices, payments, contacts, addresses, notes, expenses, custom fields and other fields outside this mapping, including job budgets. Staff logins are created separately in the wizard. The ZIP limit is 20 MiB and the host must allow uploads of that size to use the full limit.
+Use **Import historical time** to preview and import matched historical entries after creating member accounts. Matching uses the exported staff email and the job-task assignment. Review the skipped-record counts and retry after fixing the mapping. Imported time is available to its owner under Timesheets and does not enter approval, payroll, billing or approved-budget totals. The original ZIP remains the source for invoices, payments, contacts, addresses, expenses, custom fields and fields outside these mappings, including job budgets. Staff logins are created separately in the wizard. The ZIP limit is 20 MiB and the host must allow uploads of that size to use the full limit.
 
 ## Current scope
 
@@ -94,7 +117,7 @@ A job task inherits the catalogue charge-out rate unless it has an explicit over
 
 Open **Timesheets** to log hours against an open job task, see daily totals and submit a Monday-to-Sunday week for review. Confirm or correct hours before submitting. A manager or administrator can approve the week or return it with a note. Returned weeks become editable. Submitted and approved weeks are locked.
 
-Administrators can set each user's base pay rate under **Organisation**. An entry captures the staff pay rate and the task's effective charge-out rate. Changes to the hours or notes keep those rates. Changing the selected job task captures current rates. The pay multiplier applies to labour cost and can also be applied to charge-out. Approved time is recorded on timesheets. Managers can review submitted weeks and find currently approved or returned weeks in the review queue. Payroll, invoices and historical WorkflowMax time are pending integration.
+Administrators can set each user's base pay rate under **Organisation**. An entry captures the staff pay rate and the task's effective charge-out rate. Changes to the hours or notes keep those rates. Changing the selected job task captures current rates. The pay multiplier applies to labour cost and can also be applied to charge-out. Approved time is recorded on timesheets. Managers can review submitted weeks and find currently approved or returned weeks in the review queue. Payroll and invoicing are pending integration. Historical WorkflowMax time is available in the separate Imported time view.
 
 
 ## WorkflowMax reference and implementation sequence
@@ -115,8 +138,8 @@ The feature map uses the public help centre for the current BlueRock product. Th
 ## Per-staff leave and sign-in requirements
 
 - Store an effective-dated annual entitlement per staff member and leave type, entered in days or hours. When entered in days, convert it using the staff member's configured ordinary hours per leave day. An entitlement already set for that employee is accrued against their own annual ordinary-hours schedule. For example, someone entitled to 15 days for a full year on their schedule accrues 7.5 days over half a year of qualifying service on the same schedule. Use the employee's applicable minimum and preserve rate changes and ledger history. [Fair Work annual leave](https://www.fairwork.gov.au/leave/annual-leave), [Fair Work paid personal leave](https://www.fairwork.gov.au/leave/sick-and-carers-leave/paid-sick-and-carers-leave)
-- Use password plus a time-based code from an authenticator app, with single-use recovery codes. Require successful code confirmation at enrolment and before password-based sign-in grants access. Permit a registered passkey as a quick sign-in path with authenticator user verification required. Users should be able to register and revoke multiple passkeys. Treat each credential as trusted after enrolment and account for passkey providers that sync credentials across devices. Keep sensitive account changes behind recent verification. [Laravel Fortify](https://laravel.com/docs/13.x/fortify), [WebAuthn](https://www.w3.org/TR/webauthn-3/), [Passkey types](https://passkeys.dev/docs/reference/terms/)
-- Authenticator codes and passkeys can run on the application and the user's device without SMS delivery or a paid authentication API. Production passkeys require HTTPS and a stable domain for the WebAuthn relying-party ID. Verify registration, sign-in, revocation and account recovery before enabling the feature for staff. Authentication currently uses a password. The leave ledger and upgraded sign-in flows are pending implementation.
+- **Authenticator app and passkeys are available.** The account security page lets a user enrol an authenticator app, save single-use recovery codes, and add or remove passkeys. A confirmed authenticator is required for subsequent password sign-ins. A verified passkey can sign in on its own. [Laravel Fortify](https://laravel.com/docs/13.x/fortify), [WebAuthn](https://www.w3.org/TR/webauthn-3/)
+- Both methods run without SMS or a paid authentication API. Set APP_URL to the exact HTTPS origin for production passkeys, and keep the production domain and application key stable. Passkeys require support for the native WebAuthn JSON API. Use the password and authenticator route where a browser lacks that support.
 
 ## License
 

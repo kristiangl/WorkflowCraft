@@ -1,0 +1,50 @@
+name: Publish installation ZIP
+
+on:
+  push:
+    tags: ['v*.*.*']
+
+permissions:
+  contents: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.2'
+          extensions: mbstring, gd, zip, pdo_sqlite
+          tools: composer
+      - name: Install locked production dependencies
+        run: composer install --no-dev --no-interaction --prefer-dist --optimize-autoloader
+      - name: Build release ZIPs
+        run: bash deploy/build-zip.sh "$GITHUB_REF_NAME" "$RUNNER_TEMP/workflowcraft-release"
+      - name: Smoke-test the install ZIP
+        run: |
+          fixture="$RUNNER_TEMP/workflowcraft-install-test"
+          mkdir -p "$fixture/public"
+          unzip -q "$RUNNER_TEMP/workflowcraft-release/workflowcraft-install.zip" -d "$fixture/public"
+          export WORKFLOWCRAFT_PRIVATE_PATH="$fixture/private"
+          php -S 127.0.0.1:18080 -t "$fixture/public" "$fixture/public/index.php" > "$fixture/server.log" 2>&1 &
+          server=$!
+          trap 'kill "$server"; cat "$fixture/server.log"' EXIT
+          origin=http://127.0.0.1:18080
+          curl --retry 10 --retry-connrefused -fsS -c "$fixture/cookies" "$origin" > "$fixture/form.html"
+          token="$(sed -n 's/.*name="_token" value="\([^"]*\)".*/\1/p' "$fixture/form.html")"
+          test -n "$token"
+          curl -fsSL -b "$fixture/cookies" --data-urlencode "_token=$token" --data-urlencode "origin=$origin" "$origin/" > "$fixture/setup.html"
+          grep -q 'Create your organisation' "$fixture/setup.html"
+          curl -fsS "$origin/workflow.css" | grep -q -- '--brand-navy'
+          test "$(curl -s -o /dev/null -w '%{http_code}' "$origin/.env")" = 404
+          test -f "$fixture/private/database/database.sqlite"
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" \
+            --verify-tag --title "WorkflowCraft $GITHUB_REF_NAME" --generate-notes \
+            "$RUNNER_TEMP/workflowcraft-release/workflowcraft-install.zip" \
+            "$RUNNER_TEMP/workflowcraft-release/workflowcraft-app.zip" \
+            "$RUNNER_TEMP/workflowcraft-release/workflowcraft-app.zip.sha256"
