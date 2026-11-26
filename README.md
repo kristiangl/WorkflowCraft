@@ -1,8 +1,14 @@
 # WorkflowCraft
 
-WorkflowCraft is an operations workspace for tracking jobs, hours budgets and dated project updates. The first release includes authenticated access, an operations overview, the job directory, and the high-contrast office wallboard at `/dashboard/tv`.
+WorkflowCraft is a self-hosted, open-source operations workspace for service businesses.
 
-Administrators and managers can create or edit jobs and change where they appear. Staff can browse jobs and add status updates. The board shows the latest update, and each job keeps a dated history with the author.
+- Track jobs, task budgets and dated status notes on the dashboard and office wallboard.
+- Log weekly time, apply pay and billing multipliers, and submit timesheets and expenses for review.
+- Bill approved time and expenses through a cutoff date, sweep outstanding entries at month end, or create fixed-fee milestone invoices. Drafts reserve source entries and support GST settings per line.
+- Set each staff member's yearly leave entitlement and ordinary-hours basis. Payroll locking records pro-rata accrual, approved leave usage and snapshotted gross amounts. Payroll summaries cover gross amounts and leave balances. Tax withholding, superannuation and Single Touch Payroll are outside the current payroll workflow.
+- Build organisation-scoped reports from jobs, timesheets, expenses and invoices. Choose columns, dates, status and grouping, then export as CSV, Word or PDF.
+- Create an organisation on first launch, invite team members, link existing accounts and switch organisations. Accounts support authenticator-app verification and passkeys over HTTPS.
+- Preview a WorkflowMax export and import supported core records and matched historical timesheets.
 
 ## Screenshots
 
@@ -73,7 +79,7 @@ The cPanel script installs PHP dependencies, runs migrations and caches configur
 
 ## Updates and automatic backups
 
-The supported production path is a Linux/cPanel install with PHP CLI, Composer, Git, Bash, rsync, tar, and flock. MySQL or MariaDB installations also need a compatible `mysqldump` or `mariadb-dump` binary. Set `WORKFLOWCRAFT_MYSQL_DUMP_BIN` to its path if it is named differently. Keep the application in a dedicated directory and its persistent application files under `storage/`. Keep custom SQLite files outside the installation, or use `database/database.sqlite`.
+Production ZIP updates use the release updater described above. The alternative Git update workflow needs PHP CLI, Composer, Git, Bash, rsync, tar, and flock. MySQL or MariaDB installations also need a compatible `mysqldump` or `mariadb-dump` binary. Set `WORKFLOWCRAFT_MYSQL_DUMP_BIN` to its path if it is named differently. Keep the application in a dedicated directory and its persistent application files under `storage/`. Keep custom SQLite files outside the installation, or use `database/database.sqlite`.
 
 To install a [GitHub release tag](https://github.com/kristiangl/WorkflowCraft/tags), connect over SSH and run from the installed application directory:
 

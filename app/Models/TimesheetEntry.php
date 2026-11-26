@@ -9,20 +9,25 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class TimesheetEntry extends Model
 {
-    protected $fillable = ['job_task_id', 'entry_date', 'hours', 'notes', 'is_billable', 'pay_rate', 'billable_rate', 'multiplier', 'multiply_billable'];
+    protected $fillable = ['job_task_id', 'entry_date', 'hours', 'notes', 'is_billable', 'pay_rate', 'billable_rate', 'multiplier', 'multiply_billable', 'is_ordinary'];
 
     protected function casts(): array
     {
         return [
             'entry_date' => 'immutable_date', 'hours' => 'decimal:2', 'pay_rate' => 'decimal:2',
             'billable_rate' => 'decimal:2', 'multiplier' => 'decimal:2', 'is_billable' => 'boolean',
-            'multiply_billable' => 'boolean',
+            'multiply_billable' => 'boolean', 'is_ordinary' => 'boolean',
         ];
     }
 
     public function setEntryDateAttribute(string $date): void
     {
         $this->attributes['entry_date'] = $date;
+    }
+
+    public function week(): BelongsTo
+    {
+        return $this->belongsTo(TimesheetWeek::class, 'timesheet_week_id');
     }
 
     public function assignment(): BelongsTo

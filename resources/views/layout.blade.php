@@ -19,9 +19,13 @@
                 <a @class(['current' => request()->routeIs('jobs.*')]) href="{{ route('jobs.index') }}"><span aria-hidden="true">▤</span> Jobs</a>
                 <a @class(['current' => request()->routeIs('timesheets.*')]) href="{{ route('timesheets.index') }}"><span aria-hidden="true">◷</span> Timesheets</a>
                 @if(auth()->user()->canManageJobs())
+                    <a @class(['current' => request()->routeIs('invoices.*')]) href="{{ route('invoices.index') }}"><span aria-hidden="true">≡</span> Invoices</a>
                     <a @class(['current' => request()->routeIs('tasks.*')]) href="{{ route('tasks.index') }}"><span aria-hidden="true">☷</span> Task catalogue</a>
                 @endif
+                <a @class(['current' => request()->routeIs('leave.*')]) href="{{ route('leave.index') }}"><span aria-hidden="true">◴</span> Leave</a>
                 @if(auth()->user()->is_active && auth()->user()->organisationRole() === 'admin')
+                    <a @class(['current' => request()->routeIs('reports.*')]) href="{{ route('reports.index') }}"><span aria-hidden="true">▦</span> Reports</a>
+                    <a @class(['current' => request()->routeIs('payroll.*')]) href="{{ route('payroll.index') }}"><span aria-hidden="true">▤</span> Payroll</a>
                     <a @class(['current' => request()->routeIs('setup.*')]) href="{{ route('setup.team') }}"><span aria-hidden="true">⚙</span> Organisation</a>
                 @endif
                 <a @class(['current' => request()->routeIs('organisations.*')]) href="{{ route('organisations.index') }}"><span aria-hidden="true">⇄</span> Switch organisation</a>

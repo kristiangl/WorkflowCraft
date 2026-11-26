@@ -1,7 +1,11 @@
 <?php
 
+use App\Http\Controllers\InvoiceController;
 use App\Http\Controllers\JobController;
+use App\Http\Controllers\JobExpenseController;
 use App\Http\Controllers\OrganisationController;
+use App\Http\Controllers\PayrollController;
+use App\Http\Controllers\ReportController;
 use App\Http\Middleware\SelectOrganisation;
 use App\Http\Controllers\TaskController;
 use App\Http\Controllers\TimesheetController;
@@ -34,6 +38,25 @@ Route::middleware(['auth', SelectOrganisation::class])->group(function () {
     Route::put('/jobs/{job}', [JobController::class, 'update'])->name('jobs.update');
     Route::post('/jobs/{job}/updates', [JobController::class, 'postUpdate'])->name('jobs.post-update');
 
+    Route::prefix('/jobs/{job}/expenses')->name('jobs.expenses.')->controller(JobExpenseController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::post('/', 'store')->name('store');
+        Route::put('/{expense}', 'resubmit')->name('resubmit');
+        Route::post('/{expense}/review', 'review')->name('review');
+        Route::get('/{expense}/receipt', 'receipt')->name('receipt');
+    });
+
+    Route::get('/jobs/{job}/invoice', [InvoiceController::class, 'create'])->name('jobs.invoice.create');
+    Route::post('/jobs/{job}/invoice', [InvoiceController::class, 'store'])->name('jobs.invoice.store');
+    Route::prefix('invoices')->name('invoices.')->controller(InvoiceController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::post('/batch', 'batch')->name('batch');
+        Route::get('/{invoice}', 'show')->name('show');
+        Route::get('/{invoice}/export/{format}', 'export')->whereIn('format', ['csv', 'pdf', 'docx'])->name('export');
+        Route::patch('/{invoice}/tax', 'tax')->name('tax');
+        Route::post('/{invoice}/status', 'transition')->name('transition');
+    });
+
     Route::get('/tasks', [TaskController::class, 'index'])->name('tasks.index');
     Route::post('/tasks', [TaskController::class, 'save'])->name('tasks.store');
     Route::put('/tasks/{task}', [TaskController::class, 'save'])->name('tasks.update');
@@ -51,6 +74,20 @@ Route::middleware(['auth', SelectOrganisation::class])->group(function () {
         Route::put('/entries/{entry}', 'save')->name('update');
         Route::delete('/entries/{entry}', 'delete')->name('delete');
         Route::post('/{sheet}/submit', 'submit')->name('submit');
+    });
+
+    Route::get('/reports', [ReportController::class, 'index'])->name('reports.index');
+    Route::get('/leave', [PayrollController::class, 'leave'])->name('leave.index');
+    Route::post('/leave', [PayrollController::class, 'requestLeave'])->name('leave.request');
+    Route::post('/leave/{leave}/review', [PayrollController::class, 'reviewLeave'])->name('leave.review');
+    Route::prefix('payroll')->name('payroll.')->controller(PayrollController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::post('/', 'create')->name('create');
+        Route::get('/{period}', 'show')->name('show');
+        Route::get('/{period}/export/{format}', 'export')->whereIn('format', ['csv', 'pdf', 'docx'])->name('export');
+        Route::post('/{period}/lock', 'lock')->name('lock');
+        Route::post('/staff/{user}/entitlement', 'entitlement')->name('entitlement');
+        Route::post('/staff/{user}/adjust', 'adjust')->name('adjust');
     });
 
     Route::prefix('setup')->name('setup.')->controller(SetupController::class)->group(function () {

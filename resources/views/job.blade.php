@@ -5,7 +5,13 @@
 <a class="text-link back" href="{{ route('jobs.index') }}">← All jobs</a>
 <div class="page-heading">
     <div><span class="job-number">{{ $job->job_number }}</span><h1>{{ $job->name }}</h1><p>{{ $job->client->name }} @if($job->location) · {{ $job->location }} @endif</p></div>
-    @if(auth()->user()->canManageJobs())<a class="button subdued" href="{{ route('jobs.edit', $job) }}">Edit job</a>@endif
+    <div class="actions">
+        <a class="button subdued" href="{{ route('jobs.expenses.index', $job) }}">Expenses</a>
+        @if(auth()->user()->canManageJobs())
+            <a class="button subdued" href="{{ route('jobs.edit', $job) }}">Edit job</a>
+            <a class="button primary" href="{{ route('jobs.invoice.create', $job) }}">Create invoice</a>
+        @endif
+    </div>
 </div>
 <section class="panel details" aria-label="Job details">
     <dl>

@@ -18,6 +18,8 @@
     <label>Pay multiplier <input type="number" name="multiplier" step="0.01" min="0.01" max="9.99" value="{{ $retain ? old('multiplier') : ($entry?->multiplier ?? '1.00') }}" required></label>
     <input type="hidden" name="multiply_billable" value="0">
     <label class="check"><input type="checkbox" name="multiply_billable" value="1" @checked($retain ? old('multiply_billable') : $entry?->multiply_billable)> Apply multiplier to charge-out too</label>
+    <input type="hidden" name="is_ordinary" value="0">
+    <label class="check"><input type="checkbox" name="is_ordinary" value="1" @checked($retain ? old('is_ordinary') : ($entry?->is_ordinary ?? true))> Ordinary hours for leave accrual</label>
     <label>Notes <textarea name="notes" maxlength="2000" rows="2">{{ $retain ? old('notes') : $entry?->notes }}</textarea></label>
     <div><button class="button {{ $entry ? 'subdued' : 'primary' }}">{{ $entry ? 'Save changes' : 'Add entry' }}</button></div>
 </form>

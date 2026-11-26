@@ -5,8 +5,10 @@ namespace App\Http\Controllers;
 use App\Models\HistoricalTimeEntry;
 use App\Models\JobTask;
 use App\Models\Organisation;
+use App\Models\PayrollPeriod;
 use App\Models\TimesheetEntry;
 use App\Models\TimesheetWeek;
+use App\Services\Payroll;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -62,14 +64,18 @@ class TimesheetController extends Controller
             'notes' => ['nullable', 'string', 'max:2000'],
             'multiplier' => ['required', 'numeric', 'decimal:0,2', 'between:0.01,9.99'],
             'multiply_billable' => ['required', 'boolean'],
+            'is_ordinary' => ['sometimes', 'boolean'],
         ]);
         $start = $this->monday($data['entry_date']);
         $user = $request->user();
 
         DB::transaction(function () use ($user, $start, $data, $entry) {
+            Payroll::lockOrganisation();
+            PayrollPeriod::checkDate($data['entry_date']);
             if ($entry) {
                 $sheet = $this->editable($entry->timesheet_week_id, $user->id);
                 $entry = $sheet->entries()->findOrFail($entry->id);
+                PayrollPeriod::checkDate($entry->entry_date->toDateString());
                 if ($sheet->week_start->toDateString() !== $start->toDateString()) {
                     throw ValidationException::withMessages(['entry_date' => 'Choose a date within the selected week.']);
                 }
@@ -112,6 +118,8 @@ class TimesheetController extends Controller
     {
         $this->active($request);
         $start = DB::transaction(function () use ($request, $entry) {
+            Payroll::lockOrganisation();
+            PayrollPeriod::checkDate($entry->entry_date->toDateString());
             $sheet = $this->editable($entry->timesheet_week_id, $request->user()->id);
             $sheet->entries()->findOrFail($entry->id)->delete();
 
@@ -125,6 +133,7 @@ class TimesheetController extends Controller
     {
         $this->active($request);
         DB::transaction(function () use ($request, $sheet) {
+            Payroll::lockOrganisation();
             $locked = $this->editable($sheet->id, $request->user()->id);
             if (! $locked->entries()->exists()) {
                 throw ValidationException::withMessages(['week' => 'Add an entry before submitting this week.']);
@@ -139,12 +148,16 @@ class TimesheetController extends Controller
     {
         $this->manager($request);
         $data = $request->validate(['decision' => 'required|in:approved,returned', 'review_note' => 'required_if:decision,returned|nullable|string|max:2000']);
-        $changed = TimesheetWeek::whereKey($sheet->id)->where('status', 'submitted')->update([
-            'status' => $data['decision'],
-            'review_note' => $data['review_note'] ?? null,
-            'reviewed_by' => $request->user()->id,
-            'reviewed_at' => now(),
-        ]);
+        $changed = DB::transaction(function () use ($sheet, $data, $request) {
+            Payroll::lockOrganisation();
+
+            return TimesheetWeek::whereKey($sheet->id)->where('status', 'submitted')->update([
+                'status' => $data['decision'],
+                'review_note' => $data['review_note'] ?? null,
+                'reviewed_by' => $request->user()->id,
+                'reviewed_at' => now(),
+            ]);
+        }, 3);
         abort_unless($changed, 409, 'This week is no longer awaiting review.');
 
         return redirect()->route('timesheets.queue')->with('notice', $data['decision'] === 'approved' ? 'Week approved.' : 'Week returned.');
