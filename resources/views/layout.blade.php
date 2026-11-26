@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en-AU">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>@yield('title', 'Overview') · WorkflowCraft</title>
+    <link rel="stylesheet" href="{{ asset('workflow.css') }}">
+    @livewireStyles
+</head>
+<body class="@yield('mode')">
+@auth
+    @unless(request()->routeIs('wallboard'))
+        <aside class="sidebar">
+            <a href="{{ route('dashboard') }}" class="brand"><span class="brand-mark" aria-hidden="true">W</span><span>WorkflowCraft<small>Operations workspace</small></span></a>
+            <nav aria-label="Workspace">
+                <span class="nav-label">WORKSPACE</span>
+                <a @class(['current' => request()->routeIs('dashboard')]) href="{{ route('dashboard') }}"><span aria-hidden="true">▦</span> Overview</a>
+                <a @class(['current' => request()->routeIs('jobs.*')]) href="{{ route('jobs.index') }}"><span aria-hidden="true">▤</span> Jobs</a>
+                <span class="nav-label secondary-label">DISPLAY</span>
+                <a href="{{ route('wallboard') }}"><span aria-hidden="true">▣</span> Office wallboard</a>
+            </nav>
+            <div class="account">
+                <span class="avatar">{{ mb_substr(auth()->user()->name, 0, 1) }}</span>
+                <div><strong>{{ auth()->user()->name }}</strong><small>{{ ucfirst(auth()->user()->role) }}</small></div>
+                <form method="post" action="{{ route('logout') }}">@csrf<button class="signout" type="submit" aria-label="Sign out" title="Sign out">↗</button></form>
+            </div>
+        </aside>
+    @endunless
+@endauth
+<div class="workspace">
+    @auth
+        @unless(request()->routeIs('wallboard'))
+            <header class="topbar"><span>Workspace <b aria-hidden="true">/</b> @yield('title', 'Overview')</span><time>{{ now('Australia/Perth')->format('D, j M Y') }}</time></header>
+        @endunless
+    @endauth
+    <main class="content">
+        @if(session('notice'))<div class="notice" role="status">{{ session('notice') }}</div>@endif
+        @if($errors->any())
+            <div class="errors" role="alert"><ul>@foreach($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul></div>
+        @endif
+        @yield('content')
+    </main>
+</div>
+@livewireScripts
+</body>
+</html>
