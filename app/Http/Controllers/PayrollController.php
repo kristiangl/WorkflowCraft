@@ -64,7 +64,7 @@ class PayrollController extends Controller
 
         return $export->download($format, 'payroll-'.$period->start_date, 'Payroll summary',
             ['Staff', 'Worked hours', 'Ordinary hours', 'Paid leave', 'Gross (AUD)'], $rows,
-            [$period->start_date.' – '.$period->end_date, Organisation::current()->name ?? 'WorkflowCraft']);
+            [$period->start_date.' – '.$period->end_date, Organisation::current()->name ?? 'WorkflowCraft'], 'payroll');
     }
 
     public function lock(Request $request, PayrollPeriod $period, Payroll $payroll)

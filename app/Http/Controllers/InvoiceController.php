@@ -99,7 +99,7 @@ class InvoiceController extends Controller
             ['Description', 'Amount (AUD)', 'GST rate'], $rows, [
                 'From '.$invoice->organisation_name, 'To '.$invoice->client_name,
                 'Issued '.$invoice->invoice_date->toDateString().' · Due '.$invoice->due_date->toDateString().' · '.ucfirst($invoice->status),
-            ]);
+            ], 'invoice');
     }
 
     public function tax(Request $request, Invoice $invoice)

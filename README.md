@@ -7,6 +7,7 @@ WorkflowCraft is a self-hosted, open-source operations workspace for service bus
 - Bill approved time and expenses through a cutoff date, sweep outstanding entries at month end, or create fixed-fee milestone invoices. Drafts reserve source entries and support GST settings per line.
 - Set each staff member's yearly leave entitlement and ordinary-hours basis. Payroll locking records pro-rata accrual, approved leave usage and snapshotted gross amounts. Payroll summaries cover gross amounts and leave balances. Tax withholding, superannuation and Single Touch Payroll are outside the current payroll workflow.
 - Build organisation-scoped reports from jobs, timesheets, expenses and invoices. Choose columns, dates, status and grouping, then export as CSV, Word or PDF.
+- Brand Word and PDF exports per organisation with invoice, report and payroll title, footer and accent settings.
 - Create an organisation on first launch, invite team members, link existing accounts and switch organisations. Accounts support authenticator-app verification and passkeys over HTTPS.
 - Preview a WorkflowMax export and import supported core records and matched historical timesheets.
 
@@ -60,7 +61,7 @@ On a typical cPanel account the private directory is a hidden `.workflowcraft-â€
 Use the hostâ€™s Terminal or SSH from the private application directory:
 
 ```sh
-bash deploy/update-zip.sh v0.2.0
+bash deploy/update-zip.sh v0.3.1
 ```
 
 Choose a newer published version. The command downloads the prebuilt payload, checks its SHA-256 receipt and version, then runs the backup-first updater. The host needs Bash, PHP CLI, rsync, tar, unzip, flock and a downloader. For a private source repository, authenticate GitHub CLI with read access and set `WORKFLOWCRAFT_PRIVATE_RELEASES=1`. For public releases the downloader is curl.

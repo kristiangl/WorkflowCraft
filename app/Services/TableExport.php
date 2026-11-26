@@ -2,6 +2,8 @@
 
 namespace App\Services;
 
+use App\Models\DocumentTemplate;
+use App\Models\Organisation;
 use Barryvdh\DomPDF\Facade\Pdf;
 use PhpOffice\PhpWord\IOFactory;
 use PhpOffice\PhpWord\PhpWord;
@@ -9,17 +11,31 @@ use PhpOffice\PhpWord\Settings;
 
 class TableExport
 {
-    public function download(string $format, string $filename, string $title, array $headings, array $rows, array $details = [])
+    public function download(string $format, string $filename, string $title, array $headings, array $rows, array $details = [], string $kind = 'report')
     {
+        $template = $format === 'csv' ? null : DocumentTemplate::where('kind', $kind)->first();
+        $colour = $template?->colour ?? '101C2D';
+        $footer = '';
+        if ($template) {
+            $tags = [
+                '{title}' => $title,
+                '{organisation}' => Organisation::current()->name ?? 'WorkflowCraft',
+                '{reference}' => $filename,
+            ];
+            $footer = strtr($template->footer ?? '', $tags);
+            $title = strtr($template->title ?? $title, $tags);
+        }
+
         if ($format === 'pdf') {
-            return Pdf::loadView('exports.table', compact('title', 'headings', 'rows', 'details'))
+            return Pdf::loadView('exports.table', compact('title', 'headings', 'rows', 'details', 'colour', 'footer'))
                 ->setOption(['isRemoteEnabled' => false])->download($filename.'.pdf')->header('Cache-Control', 'no-store, private');
         }
 
         if ($format === 'docx') {
-            return response()->streamDownload(function () use ($title, $headings, $rows, $details) {
+            return response()->streamDownload(function () use ($title, $headings, $rows, $details, $colour, $footer) {
                 Settings::setOutputEscapingEnabled(true);
                 $document = new PhpWord;
+                $document->addTitleStyle(1, ['color' => $colour, 'bold' => true, 'size' => 20]);
                 $section = $document->addSection();
                 $section->addTitle($title, 1);
                 foreach ($details as $detail) {
@@ -28,7 +44,7 @@ class TableExport
                 $table = $section->addTable(['borderSize' => 4, 'borderColor' => 'DEE7EB', 'cellMargin' => 65]);
                 $table->addRow(null, ['tblHeader' => true]);
                 foreach ($headings as $heading) {
-                    $table->addCell()->addText($heading, ['bold' => true]);
+                    $table->addCell(null, ['bgColor' => $colour])->addText($heading, ['bold' => true, 'color' => 'FFFFFF']);
                 }
                 foreach ($rows as $row) {
                     $table->addRow();
@@ -36,6 +52,13 @@ class TableExport
                         $table->addCell()->addText((string) $value);
                     }
                 }
+                if ($footer !== '') {
+                    $section->addTextBreak();
+                    foreach (preg_split('/\R/u', $footer) as $line) {
+                        $section->addText($line);
+                    }
+                }
+
                 IOFactory::createWriter($document, 'Word2007')->save('php://output');
             }, $filename.'.docx', ['Content-Type' => 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'Cache-Control' => 'no-store, private']);
         }

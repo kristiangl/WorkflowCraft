@@ -7,6 +7,7 @@
     <h1>{{ $organisation->name ?? 'Create your organisation' }}</h1>
     <p>{{ $organisation->name === null ? 'Give this installation an organisation name.' : 'Add people who need access to this workspace.' }}</p>
 </div>
+<a class="button subdued" href="{{ route('templates.index') }}">Document templates</a>
 @if($organisation->name !== null)<a class="button primary" href="{{ route('setup.import-page') }}">Continue to import →</a>@endif
 </div>
 @if($organisation->name === null)

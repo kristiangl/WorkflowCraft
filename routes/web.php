@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\DocumentTemplateController;
 use App\Http\Controllers\InvoiceController;
 use App\Http\Controllers\JobController;
 use App\Http\Controllers\JobExpenseController;
@@ -76,6 +77,8 @@ Route::middleware(['auth', SelectOrganisation::class])->group(function () {
         Route::post('/{sheet}/submit', 'submit')->name('submit');
     });
 
+    Route::get('/document-templates', [DocumentTemplateController::class, 'index'])->name('templates.index');
+    Route::put('/document-templates/{kind}', [DocumentTemplateController::class, 'update'])->name('templates.update');
     Route::get('/reports', [ReportController::class, 'index'])->name('reports.index');
     Route::get('/leave', [PayrollController::class, 'leave'])->name('leave.index');
     Route::post('/leave', [PayrollController::class, 'requestLeave'])->name('leave.request');

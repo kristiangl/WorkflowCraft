@@ -4,11 +4,11 @@
 <title>{{ $title }}</title>
 <style>
 body { color:#162438; font:10pt DejaVu Sans,sans-serif; }
-h1 { font-size:19pt; margin-bottom:8pt; }
+h1 { color:#{{ $colour }}; font-size:19pt; margin-bottom:8pt; }
 p { margin:3pt 0; }
 table { margin-top:14pt; border-collapse:collapse; width:100%; }
 th,td { padding:6pt; text-align:left; vertical-align:top; border-bottom:1px solid #dee7eb; }
-th { background:#101c2d; color:white; }
+th { background:#{{ $colour }}; color:white; }
 tr { page-break-inside:avoid; }
 thead { display:table-header-group; }
 </style>
@@ -20,4 +20,5 @@ thead { display:table-header-group; }
     @foreach($rows as $row)<tr>@foreach($row as $value)<td>{{ $value }}</td>@endforeach</tr>@endforeach
     </tbody>
 </table>
+@if($footer !== '')<p style="margin-top:16pt;white-space:pre-wrap">{{ $footer }}</p>@endif
 </html>
