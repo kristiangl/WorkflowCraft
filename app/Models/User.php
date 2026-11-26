@@ -5,6 +5,7 @@ namespace App\Models;
 // use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
@@ -18,7 +19,7 @@ class User extends Authenticatable
                 // The existing single-organisation flows still use these account fields.
                 $user->memberships()->updateOrCreate(
                     ['organisation_id' => Organisation::DEFAULT_ID],
-                    ['role' => $user->role ?? 'staff', 'base_pay_rate' => $user->base_pay_rate ?? 0],
+                    ['role' => $user->role ?? 'staff', 'base_pay_rate' => $user->base_pay_rate ?? 0, 'accepted_at' => now()],
                 );
             }
         });
@@ -29,9 +30,22 @@ class User extends Authenticatable
         return $this->hasMany(OrganisationMembership::class);
     }
 
+    public function scopeInCurrentOrganisation(Builder $query): Builder
+    {
+        return $query->whereHas('memberships', fn ($membership) => $membership
+            ->accepted()->where('organisation_id', Organisation::currentId()));
+    }
+
+    public function organisationRole(): ?string
+    {
+        $membership = request()->attributes->get('organisation_membership');
+
+        return $membership?->user_id === $this->id ? $membership->role : null;
+    }
+
     public function canManageJobs(): bool
     {
-        return $this->is_active && in_array($this->role, ['admin', 'manager'], true);
+        return $this->is_active && in_array($this->organisationRole(), ['admin', 'manager'], true);
     }
 
     /** @use HasFactory<UserFactory> */

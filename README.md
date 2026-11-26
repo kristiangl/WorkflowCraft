@@ -66,7 +66,7 @@ A failed backup aborts the update before application files are changed. If an up
 
 ## Roadmap
 
-- **Multiple organisations per private installation**. Separate email accounts can belong to different organisations. A single account can also hold memberships in multiple organisations, with a different role in each and a switcher in the app. Migrate current data into a default organisation. Enforce the active membership for every screen, route, Livewire action, import, background task and export, with cross-organisation access tests before enabling switching. The schema now tracks organisation ownership on clients, tasks, jobs and timesheet weeks. Existing records are assigned to the default organisation and existing accounts are migrated to memberships with their current roles and base rates. The running application still serves one organisation per installation while access isolation and switching are implemented.
+- **Multiple organisations** are available. Administrators can create organisations and separate email accounts. An existing account can accept invitations and switch workspaces. Roles and base pay rates are per membership.
 - **Historical WorkflowMax migration**. Resolve staff identities and job task assignments explicitly before importing historical time. Then add contacts, expenses, invoices and payments with reconciliation.
 - **Account security, payroll and billing**. Add authenticator-app 2FA, passkeys, per-staff leave accrual, invoicing and reporting.
 

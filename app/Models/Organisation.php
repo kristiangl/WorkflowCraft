@@ -14,6 +14,16 @@ class Organisation extends Model
         return $this->hasMany(OrganisationMembership::class);
     }
 
+    public static function currentId(): int
+    {
+        return request()->attributes->get('organisation_membership')?->organisation_id ?? self::DEFAULT_ID;
+    }
+
+    public static function current(): self
+    {
+        return self::findOrFail(self::currentId());
+    }
+
     public static function installation(): self
     {
         return self::findOrFail(self::DEFAULT_ID);

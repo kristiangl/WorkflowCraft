@@ -11,7 +11,7 @@ class TimesheetWeek extends Model
 {
     use BelongsToInstallationOrganisation;
 
-    protected $fillable = ['user_id', 'week_start', 'status', 'submitted_at', 'reviewed_by', 'reviewed_at', 'review_note'];
+    protected $fillable = ['user_id', 'week_start', 'organisation_id', 'status', 'submitted_at', 'reviewed_by', 'reviewed_at', 'review_note'];
 
     protected $attributes = ['status' => 'draft'];
 

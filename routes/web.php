@@ -1,6 +1,8 @@
 <?php
 
 use App\Http\Controllers\JobController;
+use App\Http\Controllers\OrganisationController;
+use App\Http\Middleware\SelectOrganisation;
 use App\Http\Controllers\TaskController;
 use App\Http\Controllers\TimesheetController;
 use App\Http\Controllers\SetupController;
@@ -27,7 +29,11 @@ Route::middleware('guest')->group(function () {
     })->middleware('throttle:10,1');
 });
 
-Route::middleware('auth')->group(function () {
+Route::middleware(['auth', SelectOrganisation::class])->group(function () {
+    Route::get('/organisations', [OrganisationController::class, 'index'])->name('organisations.index');
+    Route::post('/organisations', [OrganisationController::class, 'create'])->name('organisations.create');
+    Route::post('/organisations/{organisation}/switch', [OrganisationController::class, 'switch'])->name('organisations.switch');
+    Route::post('/organisations/memberships/{membership}/accept', [OrganisationController::class, 'accept'])->name('organisations.accept');
     Route::get('/', [JobController::class, 'dashboard'])->name('dashboard');
     Route::get('/dashboard/tv', [JobController::class, 'wallboard'])->name('wallboard');
     Route::get('/jobs', [JobController::class, 'index'])->name('jobs.index');
@@ -60,12 +66,16 @@ Route::middleware('auth')->group(function () {
         Route::get('/team', 'team')->name('team');
         Route::post('/organisation', 'nameOrganisation')->name('name');
         Route::post('/users', 'addUser')->name('users');
+        Route::post('/users/link', 'inviteExisting')->name('invite-existing');
         Route::put('/users/{user}/pay-rate', 'payRate')->name('pay-rate');
         Route::get('/import', 'importPage')->name('import-page');
         Route::post('/import/preview', 'preview')->middleware('throttle:10,1')->name('preview');
         Route::post('/import', 'import')->middleware('throttle:5,1')->name('import');
     });
 
+});
+
+Route::middleware('auth')->group(function () {
     Route::post('/logout', function (Request $request) {
         Auth::logout();
         $request->session()->invalidate();

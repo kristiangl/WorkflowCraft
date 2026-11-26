@@ -21,15 +21,16 @@
                 @if(auth()->user()->canManageJobs())
                     <a @class(['current' => request()->routeIs('tasks.*')]) href="{{ route('tasks.index') }}"><span aria-hidden="true">☷</span> Task catalogue</a>
                 @endif
-                @if(auth()->user()->is_active && auth()->user()->role === 'admin')
+                @if(auth()->user()->is_active && auth()->user()->organisationRole() === 'admin')
                     <a @class(['current' => request()->routeIs('setup.*')]) href="{{ route('setup.team') }}"><span aria-hidden="true">⚙</span> Organisation</a>
                 @endif
+                <a @class(['current' => request()->routeIs('organisations.*')]) href="{{ route('organisations.index') }}"><span aria-hidden="true">⇄</span> Switch organisation</a>
                 <span class="nav-label secondary-label">DISPLAY</span>
                 <a href="{{ route('wallboard') }}"><span aria-hidden="true">▣</span> Office wallboard</a>
             </nav>
             <div class="account">
                 <span class="avatar">{{ mb_substr(auth()->user()->name, 0, 1) }}</span>
-                <div><strong>{{ auth()->user()->name }}</strong><small>{{ ucfirst(auth()->user()->role) }}</small></div>
+                <div><strong>{{ auth()->user()->name }}</strong><small>{{ ucfirst(auth()->user()->organisationRole()) }}</small></div>
                 <form method="post" action="{{ route('logout') }}">@csrf<button class="signout" type="submit" aria-label="Sign out" title="Sign out">↗</button></form>
             </div>
         </aside>
@@ -38,7 +39,7 @@
 <div class="workspace">
     @auth
         @unless(request()->routeIs('wallboard'))
-            <header class="topbar"><span>Workspace <b aria-hidden="true">/</b> @yield('title', 'Overview')</span><time>{{ now('Australia/Perth')->format('D, j M Y') }}</time></header>
+            <header class="topbar"><span>{{ request()->attributes->get('organisation_membership')?->organisation->name ?? 'Workspace' }} <b aria-hidden="true">/</b> @yield('title', 'Overview')</span><time>{{ now('Australia/Perth')->format('D, j M Y') }}</time></header>
         @endunless
     @endauth
     <main class="content">

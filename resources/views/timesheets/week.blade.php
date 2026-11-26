@@ -32,7 +32,7 @@
                 <summary><strong>{{ $entry->assignment->job->job_number }} · {{ $entry->assignment->task->name }}{{ $entry->assignment->label ? ' · '.$entry->assignment->label : '' }}</strong> <span class="badge neutral">{{ $entry->entry_date->format('D j M') }} · {{ $entry->hours }} h</span></summary>
                 @if($entry->notes)<p class="latest-note">{{ $entry->notes }}</p>@endif
                 <p>{{ $entry->is_billable ? 'Billable' : 'Non-billable' }} · {{ $entry->multiplier }}×</p>
-                @if($review && auth()->user()->role === 'admin')
+                @if($review && auth()->user()->organisationRole() === 'admin')
                     <p>Labour cost ${{ $entry->labourCost() }} · Charge-out ${{ $entry->chargeOut() }}</p>
                 @endif
                 @if($editable)

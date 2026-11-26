@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\JobTask;
+use App\Models\Organisation;
 use App\Models\TimesheetEntry;
 use App\Models\TimesheetWeek;
 use Carbon\CarbonImmutable;
@@ -63,7 +64,7 @@ class TimesheetController extends Controller
                     throw ValidationException::withMessages(['entry_date' => 'Choose a date within the selected week.']);
                 }
             } else {
-                $sheet = TimesheetWeek::firstOrCreate(['user_id' => $user->id, 'week_start' => $start->toDateString()]);
+                $sheet = TimesheetWeek::firstOrCreate(['user_id' => $user->id, 'week_start' => $start->toDateString(), 'organisation_id' => Organisation::currentId()]);
                 $sheet = $this->editable($sheet->id, $user->id);
             }
 
@@ -81,7 +82,7 @@ class TimesheetController extends Controller
 
             if ($changed) {
                 $data += [
-                    'pay_rate' => $user->base_pay_rate,
+                    'pay_rate' => $user->memberships()->accepted()->where('organisation_id', Organisation::currentId())->sole()->base_pay_rate,
                     'billable_rate' => $assignment->effectiveBillableRate(),
                     'is_billable' => $assignment->billable(),
                 ];

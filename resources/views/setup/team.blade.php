@@ -21,18 +21,21 @@
     <div class="detail-grid">
         <section class="panel padded">
             <h2>Organisation users</h2>
-            @foreach($users as $person)
+            @foreach($memberships as $membership)
+                @php($person = $membership->user)
                 <details class="task-entry">
-                    <summary><strong>{{ $person->name }}</strong> <span class="badge neutral">{{ ucfirst($person->role) }}</span></summary>
+                    <summary><strong>{{ $membership->accepted_at ? $person->name : $person->email }}</strong> <span class="badge neutral">{{ $membership->accepted_at ? ucfirst($membership->role) : 'Invited' }}</span></summary>
                     <p>{{ $person->email }}</p>
+                    @if($membership->accepted_at)
                     <form class="form-stack" method="post" action="{{ route('setup.pay-rate', $person) }}">
                         @csrf @method('PUT')
-                        <label>Base pay rate (AUD/hr) <input name="base_pay_rate" type="number" min="0" max="99999999.99" step="0.01" value="{{ $person->base_pay_rate }}" required></label>
+                        <label>Base pay rate (AUD/hr) <input name="base_pay_rate" type="number" min="0" max="99999999.99" step="0.01" value="{{ $membership->base_pay_rate }}" required></label>
                         <div><button class="button subdued">Save rate</button></div>
                     </form>
+                    @endif
                 </details>
             @endforeach
-            {{ $users->links('pagination') }}
+            {{ $memberships->links('pagination') }}
         </section>
         <section class="panel padded">
             <h2>Add a user</h2>
@@ -41,6 +44,13 @@
                 @include('setup.account-fields')
                 <label>Role <select name="role"><option value="staff">Staff</option><option value="manager" @selected(old('role') === 'manager')>Manager</option></select></label>
                 <div><button class="button primary">Create user</button></div>
+            </form>
+            <h2 class="task-entry">Invite an existing account</h2>
+            <form class="form-stack" method="post" action="{{ route('setup.invite-existing') }}">
+                @csrf
+                <label>Account email <input name="email" type="email" maxlength="255" required></label>
+                <label>Role <select name="role"><option value="staff">Staff</option><option value="manager">Manager</option></select></label>
+                <div><button class="button subdued">Invite account</button></div>
             </form>
         </section>
     </div>

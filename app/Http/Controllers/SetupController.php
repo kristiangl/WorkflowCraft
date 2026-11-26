@@ -48,8 +48,8 @@ class SetupController extends Controller
         $this->authorizeAdmin($request);
 
         return view('setup.team', [
-            'organisation' => Organisation::installation(),
-            'users' => User::orderBy('name')->paginate(12),
+            'organisation' => Organisation::current(),
+            'memberships' => Organisation::current()->memberships()->with('user')->orderBy('id')->paginate(12),
         ]);
     }
 
@@ -57,7 +57,7 @@ class SetupController extends Controller
     {
         $this->authorizeAdmin($request);
         $data = $request->validate(['organisation' => 'required|string|max:255']);
-        Organisation::whereKey(1)->whereNull('name')->update(['name' => $data['organisation']]);
+        Organisation::whereKey(Organisation::currentId())->whereNull('name')->update(['name' => $data['organisation']]);
 
         return redirect()->route('setup.team')->with('notice', 'Organisation created.');
     }
@@ -65,19 +65,39 @@ class SetupController extends Controller
     public function addUser(Request $request)
     {
         $this->authorizeAdmin($request);
-        abort_if(Organisation::installation()->name === null, 409);
+        abort_if(Organisation::current()->name === null, 409);
         $data = $request->validate($this->accountRules() + ['role' => ['required', Rule::in(['manager', 'staff'])]]);
-        $this->createUser($data, $data['role']);
+        DB::transaction(fn () => $this->createUser($data, $data['role']));
 
         return redirect()->route('setup.team')->with('notice', 'User created.');
+    }
+
+    public function inviteExisting(Request $request)
+    {
+        $this->authorizeAdmin($request);
+        $data = $request->validate(['email' => 'required|email|max:255', 'role' => 'required|in:manager,staff']);
+        $user = User::whereEmail($data['email'])->where('is_active', true)->first();
+        if (! $user) {
+            throw ValidationException::withMessages(['email' => 'An active account with that email was not found.']);
+        }
+
+        $user->memberships()->firstOrCreate(['organisation_id' => Organisation::currentId()], ['role' => $data['role']]);
+
+        return back()->with('notice', 'The invitation is available in the account’s organisation switcher.');
     }
 
     public function payRate(Request $request, User $user)
     {
         $this->authorizeAdmin($request);
         $data = $request->validate(['base_pay_rate' => 'required|numeric|decimal:0,2|between:0,99999999.99']);
-        $user->base_pay_rate = $data['base_pay_rate'];
-        $user->save();
+        $membership = $user->memberships()->accepted()->where('organisation_id', Organisation::currentId())->firstOrFail();
+        DB::transaction(function () use ($membership, $user, $data) {
+            $membership->update($data);
+            if ($membership->organisation_id === Organisation::DEFAULT_ID) {
+                $user->base_pay_rate = $data['base_pay_rate'];
+                $user->saveQuietly();
+            }
+        });
 
         return back()->with('notice', 'Base pay rate saved.');
     }
@@ -86,16 +106,16 @@ class SetupController extends Controller
     {
         $this->authorizeAdmin($request);
 
-        return view('setup.import', ['organisation' => Organisation::installation()]);
+        return view('setup.import', ['organisation' => Organisation::current()]);
     }
 
     public function preview(Request $request, WorkflowMaxImport $import)
     {
         $this->authorizeAdmin($request);
-        abort_if(Organisation::installation()->name === null, 409);
+        abort_if(Organisation::current()->name === null, 409);
         $path = $this->uploadPath($request);
         [$data, $files] = $this->readExport($import, $path);
-        $request->session()->put('workflowmax_preview', ['hash' => hash_file('sha256', $path), 'expires' => now()->addMinutes(20)->timestamp]);
+        $request->session()->put('workflowmax_preview', ['organisation_id' => Organisation::currentId(), 'hash' => hash_file('sha256', $path), 'expires' => now()->addMinutes(20)->timestamp]);
 
         return response()->json(['counts' => array_map('count', $data), 'deferred' => $files, 'can_import' => $import->canImport()]);
     }
@@ -105,7 +125,7 @@ class SetupController extends Controller
         $this->authorizeAdmin($request);
         $path = $this->uploadPath($request);
         $preview = $request->session()->get('workflowmax_preview');
-        if (! $preview || $preview['expires'] < now()->timestamp || ! hash_equals($preview['hash'], hash_file('sha256', $path))) {
+        if (! $preview || ($preview['organisation_id'] ?? null) !== Organisation::currentId() || $preview['expires'] < now()->timestamp || ! hash_equals($preview['hash'], hash_file('sha256', $path))) {
             throw ValidationException::withMessages(['archive' => 'Preview this archive before importing it.']);
         }
 
@@ -136,14 +156,19 @@ class SetupController extends Controller
         $user = new User($data);
         $user->role = $role;
         $user->is_active = true;
-        $user->save();
+        if (Organisation::currentId() === Organisation::DEFAULT_ID) {
+            $user->save();
+        } else {
+            $user->saveQuietly();
+            $user->memberships()->create(['organisation_id' => Organisation::currentId(), 'role' => $role, 'accepted_at' => now()]);
+        }
 
         return $user;
     }
 
     private function authorizeAdmin(Request $request): void
     {
-        abort_unless($request->user()->is_active && $request->user()->role === 'admin', 403);
+        abort_unless($request->user()->is_active && $request->user()->organisationRole() === 'admin', 403);
     }
 
     private function uploadPath(Request $request): string

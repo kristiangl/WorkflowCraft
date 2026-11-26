@@ -23,7 +23,7 @@ class TaskController extends Controller
         $this->authorizeManagement($request);
         $task ??= new Task;
         $data = $request->validate([
-            'name' => ['required', 'string', 'max:255', Rule::unique('tasks')->ignore($task)],
+            'name' => ['required', 'string', 'max:255', Rule::unique('tasks')->where('organisation_id', Organisation::currentId())->ignore($task)],
             'default_billable_rate' => ['required', 'numeric', 'between:0,99999999.99', 'decimal:0,2'],
             'is_billable' => ['required', 'boolean'],
             'is_active' => ['required', 'boolean'],
@@ -37,7 +37,7 @@ class TaskController extends Controller
     {
         $this->authorizeManagement($request);
         $data = $request->validate($this->assignmentRules() + [
-            'task_id' => ['required', Rule::exists('tasks', 'id')->where('is_active', true)->where('organisation_id', Organisation::DEFAULT_ID)],
+            'task_id' => ['required', Rule::exists('tasks', 'id')->where('is_active', true)->where('organisation_id', Organisation::currentId())],
         ]);
         $job->jobTasks()->create($data);
 

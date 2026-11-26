@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Client;
+use App\Models\Organisation;
 use App\Models\Task;
 use App\Models\User;
 use App\Models\WorkJob;
@@ -98,7 +99,7 @@ class JobController extends Controller
     {
         return view('job-form', [
             'job' => $job->load('client'),
-            'managers' => User::where('is_active', true)->orderBy('name')->get(),
+            'managers' => User::inCurrentOrganisation()->where('is_active', true)->orderBy('name')->get(),
             'clients' => Client::orderBy('name')->pluck('name'),
         ]);
     }
@@ -106,11 +107,11 @@ class JobController extends Controller
     private function save(Request $request, WorkJob $job): WorkJob
     {
         $data = $request->validate([
-            'job_number' => ['required', 'string', 'max:50', Rule::unique('work_jobs')->ignore($job)],
+            'job_number' => ['required', 'string', 'max:50', Rule::unique('work_jobs')->where('organisation_id', Organisation::currentId())->ignore($job)],
             'name' => ['required', 'string', 'max:255'],
             'client' => ['required', 'string', 'max:255'],
             'location' => ['nullable', 'string', 'max:255'],
-            'manager_id' => ['nullable', Rule::exists('users', 'id')->where('is_active', true)],
+            'manager_id' => ['nullable', Rule::in(User::inCurrentOrganisation()->where('is_active', true)->pluck('id'))],
             'billing_type' => ['required', Rule::in(['time_and_materials', 'fixed_fee'])],
             'state' => ['required', Rule::in(['active', 'on_hold', 'completed', 'cancelled'])],
             'budget_hours' => ['nullable', 'numeric', 'min:0', 'max:99999999.99', 'decimal:0,2'],

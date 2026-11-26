@@ -75,7 +75,7 @@ class WorkflowMaxImport
 
     public function canImport(): bool
     {
-        $organisation = Organisation::installation();
+        $organisation = Organisation::current();
 
         return $organisation->name !== null && $organisation->workflowmax_imported_at === null
             && ! Client::exists() && ! WorkJob::exists() && ! Task::exists();
@@ -84,7 +84,7 @@ class WorkflowMaxImport
     public function store(array $data): void
     {
         DB::transaction(function () use ($data) {
-            $claimed = Organisation::whereKey(1)->whereNotNull('name')->whereNull('workflowmax_imported_at')
+            $claimed = Organisation::whereKey(Organisation::currentId())->whereNotNull('name')->whereNull('workflowmax_imported_at')
                 ->update(['workflowmax_imported_at' => now()]);
             if (! $claimed || Client::exists() || WorkJob::exists() || Task::exists()) {
                 throw new InvalidArgumentException('Import is available once, into an empty organisation.');
