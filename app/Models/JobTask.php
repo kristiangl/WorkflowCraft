@@ -19,6 +19,11 @@ class JobTask extends Model
         return $this->belongsTo(Task::class);
     }
 
+    public function job(): BelongsTo
+    {
+        return $this->belongsTo(WorkJob::class, 'work_job_id');
+    }
+
     public function billable(): bool
     {
         return $this->is_billable && $this->task->is_billable;

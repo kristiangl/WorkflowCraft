@@ -12,9 +12,6 @@
             @csrf
             <label>Organisation name <input name="organisation" value="{{ old('organisation') }}" maxlength="255" required autofocus></label>
             @include('setup.account-fields')
-            @if($tokenRequired)
-                <label>Installation key <input type="password" name="setup_token" autocomplete="off" maxlength="255" required></label>
-            @endif
             <div><button class="button primary">Create organisation →</button></div>
         </form>
     </div>

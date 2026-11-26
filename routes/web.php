@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\JobController;
 use App\Http\Controllers\TaskController;
+use App\Http\Controllers\TimesheetController;
 use App\Http\Controllers\SetupController;
 use App\Models\User;
 use Illuminate\Http\Request;
@@ -44,10 +45,22 @@ Route::middleware('auth')->group(function () {
     Route::put('/jobs/{job}/tasks/{jobTask}', [TaskController::class, 'updateAssignment'])
         ->scopeBindings()->name('jobs.tasks.update');
 
+    Route::prefix('timesheets')->name('timesheets.')->controller(TimesheetController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::get('/review', 'queue')->name('queue');
+        Route::get('/review/{sheet}', 'review')->name('review');
+        Route::post('/review/{sheet}', 'decide')->name('decide');
+        Route::post('/entries', 'save')->name('store');
+        Route::put('/entries/{entry}', 'save')->name('update');
+        Route::delete('/entries/{entry}', 'delete')->name('delete');
+        Route::post('/{sheet}/submit', 'submit')->name('submit');
+    });
+
     Route::prefix('setup')->name('setup.')->controller(SetupController::class)->group(function () {
         Route::get('/team', 'team')->name('team');
         Route::post('/organisation', 'nameOrganisation')->name('name');
         Route::post('/users', 'addUser')->name('users');
+        Route::put('/users/{user}/pay-rate', 'payRate')->name('pay-rate');
         Route::get('/import', 'importPage')->name('import-page');
         Route::post('/import/preview', 'preview')->middleware('throttle:10,1')->name('preview');
         Route::post('/import', 'import')->middleware('throttle:5,1')->name('import');

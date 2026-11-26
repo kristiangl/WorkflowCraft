@@ -20,7 +20,7 @@ class SetupController extends Controller
             return redirect()->route('login');
         }
 
-        return view('setup.start', ['tokenRequired' => ! in_array(config('app.env'), ['local', 'testing'], true)]);
+        return view('setup.start');
     }
 
     public function create(Request $request)
@@ -28,16 +28,7 @@ class SetupController extends Controller
         abort_if(User::exists(), 404);
         $data = $request->validate($this->accountRules() + [
             'organisation' => 'required|string|max:255',
-            'setup_token' => 'nullable|string|max:255',
         ]);
-
-        if (! in_array(config('app.env'), ['local', 'testing'], true)) {
-            $token = (string) config('workflow.setup_token');
-            abort_if(strlen($token) < 32, 503, 'Set WORKFLOW_SETUP_TOKEN before running setup.');
-            if (! hash_equals($token, $data['setup_token'] ?? '')) {
-                throw ValidationException::withMessages(['setup_token' => 'The installation key is incorrect.']);
-            }
-        }
 
         $owner = DB::transaction(function () use ($data) {
             abort_unless(Organisation::whereKey(1)->whereNull('name')->update(['name' => $data['organisation']]) === 1, 404);
@@ -79,6 +70,16 @@ class SetupController extends Controller
         $this->createUser($data, $data['role']);
 
         return redirect()->route('setup.team')->with('notice', 'User created.');
+    }
+
+    public function payRate(Request $request, User $user)
+    {
+        $this->authorizeAdmin($request);
+        $data = $request->validate(['base_pay_rate' => 'required|numeric|decimal:0,2|between:0,99999999.99']);
+        $user->base_pay_rate = $data['base_pay_rate'];
+        $user->save();
+
+        return back()->with('notice', 'Base pay rate saved.');
     }
 
     public function importPage(Request $request)

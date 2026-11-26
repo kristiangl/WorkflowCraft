@@ -1,0 +1,180 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\JobTask;
+use App\Models\TimesheetEntry;
+use App\Models\TimesheetWeek;
+use Carbon\CarbonImmutable;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
+
+class TimesheetController extends Controller
+{
+    public function index(Request $request)
+    {
+        $this->active($request);
+        $data = $request->validate(['week' => 'nullable|date_format:Y-m-d']);
+        $start = $this->monday($data['week'] ?? $this->today());
+        $sheet = TimesheetWeek::where('user_id', $request->user()->id)->whereDate('week_start', $start->toDateString())->first();
+
+        return $this->page($sheet, $start);
+    }
+
+    public function queue(Request $request)
+    {
+        $this->manager($request);
+        $sheets = TimesheetWeek::where('status', 'submitted')->with('user')->withSum('entries', 'hours')
+            ->orderBy('submitted_at')->orderBy('id')->paginate(20);
+
+        return view('timesheets.queue', compact('sheets'));
+    }
+
+    public function review(Request $request, TimesheetWeek $sheet)
+    {
+        $this->manager($request);
+
+        return $this->page($sheet, $sheet->week_start, true);
+    }
+
+    public function save(Request $request, ?TimesheetEntry $entry = null)
+    {
+        $this->active($request);
+        $data = $request->validate([
+            'job_task_id' => ['required', 'integer', Rule::exists('job_tasks', 'id')],
+            'entry_date' => ['required', 'date_format:Y-m-d', 'before_or_equal:'.$this->today()],
+            'hours' => ['required', 'numeric', 'decimal:0,2', 'between:0.01,24'],
+            'notes' => ['nullable', 'string', 'max:2000'],
+            'multiplier' => ['required', 'numeric', 'decimal:0,2', 'between:0.01,9.99'],
+            'multiply_billable' => ['required', 'boolean'],
+        ]);
+        $start = $this->monday($data['entry_date']);
+        $user = $request->user();
+
+        DB::transaction(function () use ($user, $start, $data, $entry) {
+            if ($entry) {
+                $sheet = $this->editable($entry->timesheet_week_id, $user->id);
+                $entry = $sheet->entries()->findOrFail($entry->id);
+                if ($sheet->week_start->toDateString() !== $start->toDateString()) {
+                    throw ValidationException::withMessages(['entry_date' => 'Choose a date within the selected week.']);
+                }
+            } else {
+                $sheet = TimesheetWeek::firstOrCreate(['user_id' => $user->id, 'week_start' => $start->toDateString()]);
+                $sheet = $this->editable($sheet->id, $user->id);
+            }
+
+            $assignment = JobTask::with(['task', 'job'])->findOrFail($data['job_task_id']);
+            $changed = ! $entry || $entry->job_task_id !== $assignment->id;
+            if ($changed && ($assignment->is_complete || ! in_array($assignment->job->state, ['active', 'on_hold'], true))) {
+                throw ValidationException::withMessages(['job_task_id' => 'Choose an open assignment on an active or on-hold job.']);
+            }
+
+            $used = $sheet->entries()->where('entry_date', $data['entry_date'])
+                ->when($entry, fn ($query) => $query->whereKeyNot($entry->id))->sum('hours');
+            if (round((float) $used * 100) + round((float) $data['hours'] * 100) > 2400) {
+                throw ValidationException::withMessages(['hours' => 'Total time for one day cannot exceed 24 hours.']);
+            }
+
+            if ($changed) {
+                $data += [
+                    'pay_rate' => $user->base_pay_rate,
+                    'billable_rate' => $assignment->effectiveBillableRate(),
+                    'is_billable' => $assignment->billable(),
+                ];
+            }
+
+            if ($entry) {
+                $entry->update($data);
+            } else {
+                $sheet->entries()->create($data);
+            }
+        }, 3);
+
+        return redirect()->route('timesheets.index', ['week' => $start->toDateString()])->with('notice', 'Time saved.');
+    }
+
+    public function delete(Request $request, TimesheetEntry $entry)
+    {
+        $this->active($request);
+        $start = DB::transaction(function () use ($request, $entry) {
+            $sheet = $this->editable($entry->timesheet_week_id, $request->user()->id);
+            $sheet->entries()->findOrFail($entry->id)->delete();
+
+            return $sheet->week_start->toDateString();
+        }, 3);
+
+        return redirect()->route('timesheets.index', ['week' => $start])->with('notice', 'Entry removed.');
+    }
+
+    public function submit(Request $request, TimesheetWeek $sheet)
+    {
+        $this->active($request);
+        DB::transaction(function () use ($request, $sheet) {
+            $locked = $this->editable($sheet->id, $request->user()->id);
+            if (! $locked->entries()->exists()) {
+                throw ValidationException::withMessages(['week' => 'Add an entry before submitting this week.']);
+            }
+            $locked->update(['status' => 'submitted', 'submitted_at' => now(), 'reviewed_by' => null, 'reviewed_at' => null, 'review_note' => null]);
+        }, 3);
+
+        return redirect()->route('timesheets.index', ['week' => $sheet->week_start->toDateString()])->with('notice', 'Week submitted for review.');
+    }
+
+    public function decide(Request $request, TimesheetWeek $sheet)
+    {
+        $this->manager($request);
+        $data = $request->validate(['decision' => 'required|in:approved,returned', 'review_note' => 'required_if:decision,returned|nullable|string|max:2000']);
+        $changed = TimesheetWeek::whereKey($sheet->id)->where('status', 'submitted')->update([
+            'status' => $data['decision'],
+            'review_note' => $data['review_note'] ?? null,
+            'reviewed_by' => $request->user()->id,
+            'reviewed_at' => now(),
+        ]);
+        abort_unless($changed, 409, 'This week is no longer awaiting review.');
+
+        return redirect()->route('timesheets.queue')->with('notice', $data['decision'] === 'approved' ? 'Week approved.' : 'Week returned.');
+    }
+
+    private function page(?TimesheetWeek $sheet, CarbonImmutable $start, bool $review = false)
+    {
+        $entries = $sheet?->entries()->with(['assignment.job', 'assignment.task'])->orderBy('entry_date')->orderBy('id')->get() ?? collect();
+        $editable = ! $review && (! $sheet || $sheet->isEditable());
+        $assignments = $editable ? JobTask::where(function ($query) use ($entries) {
+            $query->where(fn ($open) => $open->where('is_complete', false)
+                ->whereHas('job', fn ($job) => $job->whereIn('state', ['active', 'on_hold'])))
+                ->orWhereIn('id', $entries->pluck('job_task_id'));
+        })->with(['job', 'task'])->get()->sortBy(fn ($assignment) => $assignment->job->job_number.' '.$assignment->task->name) : collect();
+
+        return view('timesheets.week', compact('sheet', 'start', 'entries', 'editable', 'review', 'assignments') + ['today' => $this->today()]);
+    }
+
+    private function editable(int $id, int $userId): TimesheetWeek
+    {
+        $sheet = TimesheetWeek::whereKey($id)->where('user_id', $userId)->lockForUpdate()->firstOrFail();
+        abort_unless($sheet->isEditable(), 409, 'This week is locked.');
+
+        return $sheet;
+    }
+
+    private function monday(string $date): CarbonImmutable
+    {
+        return CarbonImmutable::parse($date, 'Australia/Perth')->startOfWeek(CarbonImmutable::MONDAY);
+    }
+
+    private function today(): string
+    {
+        return now('Australia/Perth')->toDateString();
+    }
+
+    private function active(Request $request): void
+    {
+        abort_unless($request->user()->is_active, 403);
+    }
+
+    private function manager(Request $request): void
+    {
+        abort_unless($request->user()->canManageJobs(), 403);
+    }
+}

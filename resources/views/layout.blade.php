@@ -17,6 +17,7 @@
                 <span class="nav-label">WORKSPACE</span>
                 <a @class(['current' => request()->routeIs('dashboard')]) href="{{ route('dashboard') }}"><span aria-hidden="true">▦</span> Overview</a>
                 <a @class(['current' => request()->routeIs('jobs.*')]) href="{{ route('jobs.index') }}"><span aria-hidden="true">▤</span> Jobs</a>
+                <a @class(['current' => request()->routeIs('timesheets.*')]) href="{{ route('timesheets.index') }}"><span aria-hidden="true">◷</span> Timesheets</a>
                 @if(auth()->user()->canManageJobs())
                     <a @class(['current' => request()->routeIs('tasks.*')]) href="{{ route('tasks.index') }}"><span aria-hidden="true">☷</span> Task catalogue</a>
                 @endif

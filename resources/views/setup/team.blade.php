@@ -22,7 +22,15 @@
         <section class="panel padded">
             <h2>Organisation users</h2>
             @foreach($users as $person)
-                <div class="setup-user"><strong>{{ $person->name }}</strong><span>{{ $person->email }}</span><span class="badge neutral">{{ ucfirst($person->role) }}</span></div>
+                <details class="task-entry">
+                    <summary><strong>{{ $person->name }}</strong> <span class="badge neutral">{{ ucfirst($person->role) }}</span></summary>
+                    <p>{{ $person->email }}</p>
+                    <form class="form-stack" method="post" action="{{ route('setup.pay-rate', $person) }}">
+                        @csrf @method('PUT')
+                        <label>Base pay rate (AUD/hr) <input name="base_pay_rate" type="number" min="0" max="99999999.99" step="0.01" value="{{ $person->base_pay_rate }}" required></label>
+                        <div><button class="button subdued">Save rate</button></div>
+                    </form>
+                </details>
             @endforeach
             {{ $users->links('pagination') }}
         </section>

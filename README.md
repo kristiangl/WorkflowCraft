@@ -43,7 +43,7 @@ The cPanel script installs PHP dependencies, runs migrations and caches the app 
 
 A fresh installation opens the setup wizard. The first step creates the organisation and signs in its first administrator. The next step lets the administrator add staff and managers, then continue to the optional WorkflowMax import. Existing installations keep their accounts and can name the organisation from **Organisation** in the sidebar. Each installation has one organisation.
 
-For a non-local installation, set `WORKFLOW_SETUP_TOKEN` to a private random key of at least 32 characters in the environment before the first visit. For example, use `php -r 'echo bin2hex(random_bytes(32)), PHP_EOL;'` to generate one. Refresh any cached Laravel configuration after changing this setting. The browser setup route closes once an account exists. Sign-in remains password-based until the planned authenticator and passkey work lands.
+Complete first-launch setup before making a fresh installation publicly reachable. The browser setup route closes once an account exists. Sign-in remains password-based until the planned authenticator and passkey work lands.
 
 The administrator can select a WorkflowMax by BlueRock organisation-export ZIP and preview it before importing. The current mapping uses `clients.csv`, `jobs.csv`, `job_statuses.csv`, `tasks.csv`, and `job_tasks.csv`. It imports names, job numbers and state, catalogue charge-out rates, and job task labels, estimates, overrides, billability and completion. Import is one-time and requires an empty client, job and task catalogue. ZIPs are parsed from temporary uploads and are never extracted into the application directories.
 
@@ -58,6 +58,13 @@ Hours used are maintained on each job and power the hours budget bar in the over
 Administrators and managers can create, edit, and archive reusable work in **Task catalogue**. On a job, use **Job tasks** to add assignments with optional labels and hours estimates, then mark them complete from the assignment details. A label can distinguish repeated uses of the same work on one job. Staff can see assignments and estimates. Charge-out rates are visible to administrators and managers.
 
 A job task inherits the catalogue charge-out rate unless it has an explicit override, including a deliberate zero. Non-billable tasks have a zero effective charge-out rate. Archiving removes a catalogue task from the assignment picker and keeps existing assignments visible. Rates displayed here are current configuration. Future timesheets need to preserve their applied rates separately.
+
+### Weekly timesheets
+
+Open **Timesheets** to log hours against an open job task, see daily totals and submit a Monday-to-Sunday week for review. Confirm or correct hours before submitting. A manager or administrator can approve the week or return it with a note. Returned weeks become editable. Submitted and approved weeks are locked.
+
+Administrators can set each user's base pay rate under **Organisation**. An entry captures the staff pay rate and the task's effective charge-out rate. Changes to the hours or notes keep those rates. Changing the selected job task captures current rates. The pay multiplier applies to labour cost and can also be applied to charge-out. Approved time is recorded on timesheets. The dashboard's manually maintained hours, payroll, invoices and historical WorkflowMax time are pending integration.
+
 
 ## WorkflowMax reference and implementation sequence
 

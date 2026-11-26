@@ -55,17 +55,13 @@ class SetupTest extends TestCase
         $this->post(route('setup.preview'), ['archive' => $archive], ['Accept' => 'application/json'])->assertForbidden();
     }
 
-    public function test_production_requires_the_installation_key_before_claiming_admin(): void
+    public function test_production_setup_closes_after_creating_the_first_account(): void
     {
-        config(['app.env' => 'production', 'workflow.setup_token' => str_repeat('a', 32)]);
+        config(['app.env' => 'production']);
         $data = ['organisation' => 'Example Design', 'name' => 'Alex Kelly', 'email' => 'alex@example.test',
             'password' => 'Example-pass-123', 'password_confirmation' => 'Example-pass-123'];
 
-        $this->post(route('setup.create'), $data + ['setup_token' => 'wrong'])
-            ->assertSessionHasErrors('setup_token');
-        $this->assertDatabaseCount('users', 0);
-        $this->assertNull(Organisation::installation()->name);
-        $this->post(route('setup.create'), $data + ['setup_token' => str_repeat('a', 32)])
+        $this->post(route('setup.create'), $data)
             ->assertRedirect(route('setup.team'));
         $this->post(route('logout'));
         $this->get(route('setup.start'))->assertRedirect(route('login'));
