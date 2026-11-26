@@ -7,11 +7,11 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class JobTask extends Model
 {
-    protected $fillable = ['task_id', 'label', 'estimated_hours', 'override_billable_rate', 'is_complete'];
+    protected $fillable = ['task_id', 'label', 'estimated_hours', 'override_billable_rate', 'is_complete', 'is_billable'];
 
     protected function casts(): array
     {
-        return ['estimated_hours' => 'decimal:2', 'override_billable_rate' => 'decimal:2', 'is_complete' => 'boolean'];
+        return ['estimated_hours' => 'decimal:2', 'override_billable_rate' => 'decimal:2', 'is_complete' => 'boolean', 'is_billable' => 'boolean'];
     }
 
     public function task(): BelongsTo
@@ -19,9 +19,14 @@ class JobTask extends Model
         return $this->belongsTo(Task::class);
     }
 
+    public function billable(): bool
+    {
+        return $this->is_billable && $this->task->is_billable;
+    }
+
     public function effectiveBillableRate(): string
     {
-        if (! $this->task->is_billable) {
+        if (! $this->billable()) {
             return '0.00';
         }
 

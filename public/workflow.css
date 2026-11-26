@@ -247,3 +247,18 @@ dd { margin: 6px 0 0; font-weight: 720; font-size: 14px; }
     .login-art { width: 65%; right: -10%; bottom: -70%; }
     .login-card { padding: 29px 24px 35px; }
 }
+
+[hidden] { display: none !important; }
+.setup-screen { display: grid; align-items: center; min-height: 100dvh; }
+.setup-screen .content { max-width: 730px; }
+.setup-panel { overflow: hidden; }
+.setup-banner { padding: 23px clamp(16px, 3vw, 34px); background: var(--brand-navy); }
+.setup-panel h1 { margin: 7px 0; }
+.setup-step { color: var(--action); font-size: 12px; font-weight: 740; margin-bottom: 6px; }
+.setup-user { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; padding: 12px 0; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; font-size: 14px; }
+.setup-user > span:first-of-type { grid-row: 2; color: var(--muted); }
+.setup-user .badge { grid-column: 2; grid-row: 1; }
+.setup-import-counts { display: flex; flex-wrap: wrap; gap: 12px; }
+.setup-import-counts div { min-width: 100px; padding: 12px; border: 1px solid var(--line); border-radius: 8px; }
+.setup-import-counts dd { font-size: 22px; }
+.setup-account-fields { align-items: start; }

@@ -46,7 +46,7 @@ class TaskController extends Controller
     public function updateAssignment(Request $request, WorkJob $job, JobTask $jobTask)
     {
         $this->authorizeManagement($request);
-        $data = $request->validate($this->assignmentRules() + ['is_complete' => ['required', 'boolean']]);
+        $data = $request->validate($this->assignmentRules() + ['is_complete' => ['required', 'boolean'], 'is_billable' => ['sometimes', 'boolean']]);
         $jobTask->update($data);
 
         return redirect(route('jobs.show', $job).'#tasks')->with('notice', 'Job task saved.');

@@ -2,12 +2,18 @@
 
 use App\Http\Controllers\JobController;
 use App\Http\Controllers\TaskController;
+use App\Http\Controllers\SetupController;
+use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Route;
 
 Route::middleware('guest')->group(function () {
-    Route::view('/login', 'login')->name('login');
+    Route::get('/setup', [SetupController::class, 'start'])->name('setup.start');
+    Route::post('/setup', [SetupController::class, 'create'])->middleware('throttle:5,1')->name('setup.create');
+    Route::get('/login', function () {
+        return User::exists() ? view('login') : redirect()->route('setup.start');
+    })->name('login');
     Route::post('/login', function (Request $request) {
         $credentials = $request->validate(['email' => 'required|email', 'password' => 'required|string']);
         if (! Auth::attempt($credentials + ['is_active' => true])) {
@@ -37,6 +43,15 @@ Route::middleware('auth')->group(function () {
     Route::post('/jobs/{job}/tasks', [TaskController::class, 'attach'])->name('jobs.tasks.store');
     Route::put('/jobs/{job}/tasks/{jobTask}', [TaskController::class, 'updateAssignment'])
         ->scopeBindings()->name('jobs.tasks.update');
+
+    Route::prefix('setup')->name('setup.')->controller(SetupController::class)->group(function () {
+        Route::get('/team', 'team')->name('team');
+        Route::post('/organisation', 'nameOrganisation')->name('name');
+        Route::post('/users', 'addUser')->name('users');
+        Route::get('/import', 'importPage')->name('import-page');
+        Route::post('/import/preview', 'preview')->middleware('throttle:10,1')->name('preview');
+        Route::post('/import', 'import')->middleware('throttle:5,1')->name('import');
+    });
 
     Route::post('/logout', function (Request $request) {
         Auth::logout();

@@ -26,7 +26,7 @@ Requires PHP 8.2+ with mbstring, Composer, and PDO SQLite or MySQL. Composer che
 1. Run `composer install`.
 2. Copy `.env.example` to `.env` and configure your database. For SQLite, create the empty file `database/database.sqlite`.
 3. Run `php artisan key:generate` and `php artisan migrate`.
-4. Run `php artisan workflow:admin your@email.example --name="Your Name"` to create an admin. To try sample jobs locally, run `php artisan db:seed --class=DemoSeeder` and sign in with `demo@workflowcraft.test` and `workflowcraft-local`.
+4. Complete the first-launch wizard in the browser after starting the server. Alternatively, seed sample jobs locally with php artisan db:seed --class=DemoSeeder and sign in with demo@workflowcraft.test and workflowcraft-local.
 5. Run `php artisan serve` and open [the local app](http://127.0.0.1:8000).
 
 ## Deploy on cPanel
@@ -35,9 +35,19 @@ Use cPanel Git Version Control to check out the repository. The deployment scrip
 
 Create the application directory and copy `.env.example` to `.env` there before deploying. Configure `APP_ENV=production`, `APP_DEBUG=false`, the HTTPS `APP_URL`, `SESSION_SECURE_COOKIE=true`, `DB_CONNECTION=mysql`, and the database credentials for MySQL or MariaDB. Generate an application key once with `php -r 'echo "base64:", base64_encode(random_bytes(32)), PHP_EOL;'` and set `APP_KEY` to the result. Set the domain document root to the application directory's `public/` folder. Give the PHP process write access to `storage/` and `bootstrap/cache/`.
 
-From cPanel's **Pull or Deploy** tab, select **Update from Remote**, then **Deploy HEAD Commit**. Run the administrator command on the host to create the first account. [cPanel Git deployment guide](https://docs.cpanel.net/knowledge-base/web-services/guide-to-git-set-up-deployment/)
+From cPanel's **Pull or Deploy** tab, select **Update from Remote**, then **Deploy HEAD Commit**. Open the domain and complete the first-launch wizard. [cPanel Git deployment guide](https://docs.cpanel.net/knowledge-base/web-services/guide-to-git-set-up-deployment/)
 
 The cPanel script installs PHP dependencies, runs migrations and caches the app configuration, routes and views. Back up the database before deploying migrations. Keep the local demo seeder out of production workflows.
+
+## First launch and WorkflowMax import
+
+A fresh installation opens the setup wizard. The first step creates the organisation and signs in its first administrator. The next step lets the administrator add staff and managers, then continue to the optional WorkflowMax import. Existing installations keep their accounts and can name the organisation from **Organisation** in the sidebar. Each installation has one organisation.
+
+For a non-local installation, set `WORKFLOW_SETUP_TOKEN` to a private random key of at least 32 characters in the environment before the first visit. For example, use `php -r 'echo bin2hex(random_bytes(32)), PHP_EOL;'` to generate one. Refresh any cached Laravel configuration after changing this setting. The browser setup route closes once an account exists. Sign-in remains password-based until the planned authenticator and passkey work lands.
+
+The administrator can select a WorkflowMax by BlueRock organisation-export ZIP and preview it before importing. The current mapping uses `clients.csv`, `jobs.csv`, `job_statuses.csv`, `tasks.csv`, and `job_tasks.csv`. It imports names, job numbers and state, catalogue charge-out rates, and job task labels, estimates, overrides, billability and completion. Import is one-time and requires an empty client, job and task catalogue. ZIPs are parsed from temporary uploads and are never extracted into the application directories.
+
+The original ZIP remains the source for staff, timesheets, invoices, payments, contacts, addresses, notes, expenses, custom fields and other fields outside this mapping, including job budgets. Staff logins are created separately in the wizard. The ZIP limit is 20 MiB and the host must allow uploads of that size to use the full limit.
 
 ## Current scope
 

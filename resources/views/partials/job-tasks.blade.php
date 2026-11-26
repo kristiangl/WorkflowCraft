@@ -13,8 +13,8 @@
             <dl class="task-facts">
                 <div><dt>Estimated hours</dt><dd>{{ $jobTask->estimated_hours ?? '—' }}</dd></div>
                 @if($canManage)
-                    <div><dt>Charge-out rate</dt><dd>{{ $jobTask->task->is_billable ? '$'.number_format($jobTask->effectiveBillableRate(), 2).' / hr' : 'Non-billable' }}</dd></div>
-                    <div><dt>Rate source</dt><dd>{{ ! $jobTask->task->is_billable ? 'Non-billable task' : ($jobTask->override_billable_rate === null ? 'Catalogue default' : 'Job override') }}</dd></div>
+                    <div><dt>Charge-out rate</dt><dd>{{ $jobTask->billable() ? '$'.number_format($jobTask->effectiveBillableRate(), 2).' / hr' : 'Non-billable' }}</dd></div>
+                    <div><dt>Rate source</dt><dd>{{ ! $jobTask->billable() ? 'Non-billable task' : ($jobTask->override_billable_rate === null ? 'Catalogue default' : 'Job override') }}</dd></div>
                 @endif
             </dl>
             @if($canManage)
@@ -25,6 +25,8 @@
                     @include('partials.job-task-fields', ['assignment' => $jobTask])
                     <input type="hidden" name="is_complete" value="0">
                     <label class="check"><input name="is_complete" type="checkbox" value="1" @checked((string) old('form_assignment') === (string) $jobTask->id ? old('is_complete') : $jobTask->is_complete)> Complete</label>
+                    <input type="hidden" name="is_billable" value="0">
+                    <label class="check"><input name="is_billable" type="checkbox" value="1" @checked((string) old('form_assignment') === (string) $jobTask->id ? old('is_billable') : $jobTask->is_billable)> Billable assignment</label>
                     <div><button class="button subdued">Save assignment</button></div>
                 </form>
             @endif
