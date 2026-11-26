@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\BelongsToInstallationOrganisation;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -12,6 +13,8 @@ use Illuminate\Support\Facades\DB;
 
 class WorkJob extends Model
 {
+    use BelongsToInstallationOrganisation;
+
     protected $fillable = ['job_number', 'client_id', 'manager_id', 'name', 'location', 'billing_type', 'budget_hours', 'budget_amount', 'hours_used', 'timesheet_budget_from', 'state', 'show_on_dashboard'];
 
     public function client(): BelongsTo
@@ -84,6 +87,7 @@ class WorkJob extends Model
             ->join('timesheet_weeks', 'timesheet_weeks.id', '=', 'timesheet_entries.timesheet_week_id')
             ->selectRaw('SUM(timesheet_entries.hours)')
             ->whereColumn('job_tasks.work_job_id', 'work_jobs.id')
+            ->whereColumn('timesheet_weeks.organisation_id', 'work_jobs.organisation_id')
             ->where('timesheet_weeks.status', 'approved')
             ->whereColumn('timesheet_entries.entry_date', '>=', 'work_jobs.timesheet_budget_from');
     }

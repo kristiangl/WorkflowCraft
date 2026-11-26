@@ -2,12 +2,15 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\BelongsToInstallationOrganisation;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class TimesheetWeek extends Model
 {
+    use BelongsToInstallationOrganisation;
+
     protected $fillable = ['user_id', 'week_start', 'status', 'submitted_at', 'reviewed_by', 'reviewed_at', 'review_note'];
 
     protected $attributes = ['status' => 'draft'];

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\JobTask;
+use App\Models\Organisation;
 use App\Models\Task;
 use App\Models\WorkJob;
 use Illuminate\Http\Request;
@@ -36,7 +37,7 @@ class TaskController extends Controller
     {
         $this->authorizeManagement($request);
         $data = $request->validate($this->assignmentRules() + [
-            'task_id' => ['required', Rule::exists('tasks', 'id')->where('is_active', true)],
+            'task_id' => ['required', Rule::exists('tasks', 'id')->where('is_active', true)->where('organisation_id', Organisation::DEFAULT_ID)],
         ]);
         $job->jobTasks()->create($data);
 

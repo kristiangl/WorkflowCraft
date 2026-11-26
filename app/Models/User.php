@@ -5,11 +5,30 @@ namespace App\Models;
 // use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 
 class User extends Authenticatable
 {
+    protected static function booted(): void
+    {
+        static::saved(function (User $user) {
+            if ($user->wasRecentlyCreated || $user->wasChanged(['role', 'base_pay_rate'])) {
+                // The existing single-organisation flows still use these account fields.
+                $user->memberships()->updateOrCreate(
+                    ['organisation_id' => Organisation::DEFAULT_ID],
+                    ['role' => $user->role ?? 'staff', 'base_pay_rate' => $user->base_pay_rate ?? 0],
+                );
+            }
+        });
+    }
+
+    public function memberships(): HasMany
+    {
+        return $this->hasMany(OrganisationMembership::class);
+    }
+
     public function canManageJobs(): bool
     {
         return $this->is_active && in_array($this->role, ['admin', 'manager'], true);

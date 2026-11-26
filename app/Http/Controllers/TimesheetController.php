@@ -67,7 +67,7 @@ class TimesheetController extends Controller
                 $sheet = $this->editable($sheet->id, $user->id);
             }
 
-            $assignment = JobTask::with(['task', 'job'])->findOrFail($data['job_task_id']);
+            $assignment = JobTask::whereHas('job')->whereHas('task')->with(['task', 'job'])->findOrFail($data['job_task_id']);
             $changed = ! $entry || $entry->job_task_id !== $assignment->id;
             if ($changed && ($assignment->is_complete || ! in_array($assignment->job->state, ['active', 'on_hold'], true))) {
                 throw ValidationException::withMessages(['job_task_id' => 'Choose an open assignment on an active or on-hold job.']);
@@ -143,7 +143,7 @@ class TimesheetController extends Controller
     {
         $entries = $sheet?->entries()->with(['assignment.job', 'assignment.task'])->orderBy('entry_date')->orderBy('id')->get() ?? collect();
         $editable = ! $review && (! $sheet || $sheet->isEditable());
-        $assignments = $editable ? JobTask::where(function ($query) use ($entries) {
+        $assignments = $editable ? JobTask::whereHas('job')->whereHas('task')->where(function ($query) use ($entries) {
             $query->where(fn ($open) => $open->where('is_complete', false)
                 ->whereHas('job', fn ($job) => $job->whereIn('state', ['active', 'on_hold'])))
                 ->orWhereIn('id', $entries->pluck('job_task_id'));
