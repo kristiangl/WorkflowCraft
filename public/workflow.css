@@ -267,3 +267,8 @@ dd { margin: 6px 0 0; font-weight: 720; font-size: 14px; }
 .timesheet-summary .timesheet-total { background: #e3f2ee; color: var(--action); }
 @media (max-width: 1080px) { .timesheet-summary { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 @media (max-width: 380px) { .timesheet-summary { gap: 6px; } .timesheet-summary div { padding: 7px; } }
+
+.auth-qr { display: inline-block; padding: 12px; margin: 12px 0; border: 1px solid var(--line); border-radius: 12px; background: #fff; }
+.auth-qr svg { display: block; width: 160px; height: auto; }
+.recovery-codes { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px 16px; padding-left: 18px; }
+[data-passkey-status]:empty { display: none; }

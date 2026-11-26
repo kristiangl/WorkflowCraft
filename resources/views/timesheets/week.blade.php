@@ -12,6 +12,7 @@
         <div class="actions">
             <a class="button subdued" href="{{ route('timesheets.index', ['week' => $start->subWeek()->toDateString()]) }}">← Previous week</a>
             <a class="button subdued" href="{{ route('timesheets.index', ['week' => $start->addWeek()->toDateString()]) }}">Next week →</a>
+            <a class="button subdued" href="{{ route('timesheets.history') }}">Imported time</a>
             @if(auth()->user()->canManageJobs())<a class="button subdued" href="{{ route('timesheets.queue') }}">Review queue</a>@endif
         </div>
     @endunless

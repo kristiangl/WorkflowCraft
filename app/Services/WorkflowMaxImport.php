@@ -22,6 +22,13 @@ class WorkflowMaxImport
 
     public function read(string $path): array
     {
+        [$tables, $deferred] = $this->readArchive($path, self::COLUMNS);
+
+        return [$this->map($tables), $deferred];
+    }
+
+    public function readArchive(string $path, array $columns): array
+    {
         $zip = new ZipArchive;
         if ($zip->open($path, ZipArchive::RDONLY) !== true) {
             throw new InvalidArgumentException('Choose a valid WorkflowMax ZIP export.');
@@ -42,7 +49,7 @@ class WorkflowMaxImport
                 }
 
                 $table = substr($name, 0, -4);
-                if (! isset(self::COLUMNS[$table])) {
+                if (! isset($columns[$table])) {
                     $deferred++;
                     continue;
                 }
@@ -57,7 +64,7 @@ class WorkflowMaxImport
                 }
 
                 try {
-                    $tables[$table] = $this->readTable($table, $stream);
+                    $tables[$table] = $this->readTable($table, $columns[$table], $stream);
                 } finally {
                     fclose($stream);
                 }
@@ -66,11 +73,12 @@ class WorkflowMaxImport
             $zip->close();
         }
 
-        if (array_diff_key(self::COLUMNS, $tables)) {
-            throw new InvalidArgumentException('The export must contain clients, jobs, job statuses, tasks and job tasks.');
+        $missing = array_diff_key($columns, $tables);
+        if ($missing) {
+            throw new InvalidArgumentException('Missing CSV files: '.implode(', ', array_keys($missing)).'.');
         }
 
-        return [$this->map($tables), $deferred];
+        return [$tables, $deferred];
     }
 
     public function canImport(): bool
@@ -110,7 +118,7 @@ class WorkflowMaxImport
         });
     }
 
-    private function readTable(string $table, $stream): array
+    private function readTable(string $table, array $columns, $stream): array
     {
         $header = fgetcsv($stream, escape: '');
         if (! $header) {
@@ -118,7 +126,7 @@ class WorkflowMaxImport
         }
 
         $header[0] = preg_replace('/^\xEF\xBB\xBF/', '', $header[0]);
-        if (array_diff(self::COLUMNS[$table], $header) || count($header) !== count(array_unique($header))) {
+        if (array_diff($columns, $header) || count($header) !== count(array_unique($header))) {
             throw new InvalidArgumentException("Unexpected headers in {$table}.csv.");
         }
 
@@ -133,7 +141,7 @@ class WorkflowMaxImport
                 throw new InvalidArgumentException("Invalid or oversized {$table}.csv at record {$line}.");
             }
 
-            $row = array_intersect_key(array_combine($header, $values), array_flip(self::COLUMNS[$table]));
+            $row = array_intersect_key(array_combine($header, $values), array_flip($columns));
             $row = array_map($this->value(...), $row);
             $id = $this->text($row['Id']);
             if (isset($rows[$id])) {

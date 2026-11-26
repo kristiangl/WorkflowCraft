@@ -6,30 +6,20 @@ use App\Http\Middleware\SelectOrganisation;
 use App\Http\Controllers\TaskController;
 use App\Http\Controllers\TimesheetController;
 use App\Http\Controllers\SetupController;
-use App\Models\User;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Route;
 
 Route::middleware('guest')->group(function () {
     Route::get('/setup', [SetupController::class, 'start'])->name('setup.start');
     Route::post('/setup', [SetupController::class, 'create'])->middleware('throttle:5,1')->name('setup.create');
-    Route::get('/login', function () {
-        return User::exists() ? view('login') : redirect()->route('setup.start');
-    })->name('login');
-    Route::post('/login', function (Request $request) {
-        $credentials = $request->validate(['email' => 'required|email', 'password' => 'required|string']);
-        if (! Auth::attempt($credentials + ['is_active' => true])) {
-            return back()->withErrors(['email' => 'The email or password was incorrect.'])->onlyInput('email');
-        }
 
-        $request->session()->regenerate();
-
-        return redirect()->intended(route('dashboard'));
-    })->middleware('throttle:10,1');
 });
 
 Route::middleware(['auth', SelectOrganisation::class])->group(function () {
+    Route::get('/account/security', function (Request $request) {
+        return response()->view('security.index', ['passkeys' => $request->user()->passkeys()->latest()->get()])
+            ->header('Cache-Control', 'no-store, private');
+    })->middleware('password.confirm')->name('account.security');
     Route::get('/organisations', [OrganisationController::class, 'index'])->name('organisations.index');
     Route::post('/organisations', [OrganisationController::class, 'create'])->name('organisations.create');
     Route::post('/organisations/{organisation}/switch', [OrganisationController::class, 'switch'])->name('organisations.switch');
@@ -53,6 +43,7 @@ Route::middleware(['auth', SelectOrganisation::class])->group(function () {
 
     Route::prefix('timesheets')->name('timesheets.')->controller(TimesheetController::class)->group(function () {
         Route::get('/', 'index')->name('index');
+        Route::get('/history', 'history')->name('history');
         Route::get('/review', 'queue')->name('queue');
         Route::get('/review/{sheet}', 'review')->name('review');
         Route::post('/review/{sheet}', 'decide')->name('decide');
@@ -71,16 +62,9 @@ Route::middleware(['auth', SelectOrganisation::class])->group(function () {
         Route::get('/import', 'importPage')->name('import-page');
         Route::post('/import/preview', 'preview')->middleware('throttle:10,1')->name('preview');
         Route::post('/import', 'import')->middleware('throttle:5,1')->name('import');
+        Route::get('/import/time', 'timeImportPage')->name('time-import-page');
+        Route::post('/import/time/preview', 'timePreview')->middleware('throttle:10,1')->name('time-preview');
+        Route::post('/import/time', 'timeImport')->middleware('throttle:5,1')->name('time-import');
     });
 
-});
-
-Route::middleware('auth')->group(function () {
-    Route::post('/logout', function (Request $request) {
-        Auth::logout();
-        $request->session()->invalidate();
-        $request->session()->regenerateToken();
-
-        return redirect()->route('login');
-    })->name('logout');
 });

@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Organisation;
 use App\Models\User;
 use App\Services\WorkflowMaxImport;
+use App\Services\WorkflowMaxTimeImport;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -140,6 +141,51 @@ class SetupController extends Controller
         $request->session()->flash('notice', 'WorkflowMax records imported.');
 
         return response()->json(['redirect' => route('jobs.index')]);
+    }
+
+    public function timeImportPage(Request $request)
+    {
+        $this->authorizeAdmin($request);
+
+        return view('setup.time-import');
+    }
+
+    public function timePreview(Request $request, WorkflowMaxTimeImport $import)
+    {
+        $this->authorizeAdmin($request);
+        $path = $this->uploadPath($request);
+        try {
+            $preview = $import->prepare($path);
+        } catch (InvalidArgumentException $exception) {
+            throw ValidationException::withMessages(['archive' => $exception->getMessage()]);
+        }
+        $request->session()->put('workflowmax_time_preview', [
+            'organisation_id' => Organisation::currentId(), 'hash' => hash_file('sha256', $path), 'expires' => now()->addMinutes(20)->timestamp,
+        ]);
+
+        return response()->json(['counts' => $preview['counts'], 'can_import' => $preview['counts']['ready'] > 0]);
+    }
+
+    public function timeImport(Request $request, WorkflowMaxTimeImport $import)
+    {
+        $this->authorizeAdmin($request);
+        $path = $this->uploadPath($request);
+        $preview = $request->session()->get('workflowmax_time_preview');
+        if (! $preview || $preview['organisation_id'] !== Organisation::currentId()
+            || $preview['expires'] < now()->timestamp || ! hash_equals($preview['hash'], hash_file('sha256', $path))) {
+            throw ValidationException::withMessages(['archive' => 'Preview this archive before importing historical time.']);
+        }
+
+        try {
+            $counts = $import->store($path);
+        } catch (InvalidArgumentException $exception) {
+            throw ValidationException::withMessages(['archive' => $exception->getMessage()]);
+        }
+
+        $request->session()->forget('workflowmax_time_preview');
+        $request->session()->flash('notice', $counts['ready'].' historical entries imported. '.($counts['unmatched_staff'] + $counts['unmatched_task']).' unmatched entries skipped.');
+
+        return response()->json(['redirect' => route('setup.time-import-page')]);
     }
 
     private function accountRules(): array

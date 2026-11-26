@@ -55,7 +55,7 @@ class OrganisationController extends Controller
     private function activate(Request $request, int $organisationId): void
     {
         $request->session()->put('organisation_id', $organisationId);
-        $request->session()->forget(['workflowmax_preview', 'url.intended']);
+        $request->session()->forget(['workflowmax_preview', 'workflowmax_time_preview', 'url.intended']);
         $request->session()->regenerate();
     }
 }

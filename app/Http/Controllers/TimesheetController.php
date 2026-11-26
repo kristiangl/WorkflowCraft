@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\HistoricalTimeEntry;
 use App\Models\JobTask;
 use App\Models\Organisation;
 use App\Models\TimesheetEntry;
@@ -22,6 +23,15 @@ class TimesheetController extends Controller
         $sheet = TimesheetWeek::where('user_id', $request->user()->id)->whereDate('week_start', $start->toDateString())->first();
 
         return $this->page($sheet, $start);
+    }
+
+    public function history(Request $request)
+    {
+        $this->active($request);
+        $entries = HistoricalTimeEntry::where('user_id', $request->user()->id)->with(['assignment.job', 'assignment.task'])
+            ->orderByDesc('entry_date')->orderByDesc('id')->paginate(25);
+
+        return view('timesheets.history', compact('entries'));
     }
 
     public function queue(Request $request)

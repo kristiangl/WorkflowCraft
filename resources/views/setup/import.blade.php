@@ -8,7 +8,10 @@
     <h1>Import existing data</h1>
     <p>Bring clients, jobs, tasks and task assignments into {{ $organisation->name ?? 'your organisation' }}.</p>
 </div>
-<a class="button subdued" href="{{ route('dashboard') }}">Finish setup →</a>
+<div class="actions">
+    @if($organisation->name)<a class="button subdued" href="{{ route('setup.time-import-page') }}">Import historical time</a>@endif
+    <a class="button subdued" href="{{ route('dashboard') }}">Finish setup →</a>
+</div>
 </div>
 
 <section class="panel padded form-panel">

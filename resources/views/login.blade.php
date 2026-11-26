@@ -16,6 +16,12 @@
             <label>Password <input type="password" name="password" autocomplete="current-password" required></label>
             <button type="submit" class="button primary">Sign in <span aria-hidden="true">→</span></button>
         </form>
+        <form class="form-stack" data-passkey="login" action="{{ route('passkey.login') }}" data-options="{{ route('passkey.login-options') }}">
+            @csrf
+            <button class="button subdued" disabled>Sign in with a passkey</button>
+            <p data-passkey-status role="status"></p>
+        </form>
+        <script src="{{ asset('passkeys.js') }}" defer></script>
     </section>
 </div>
 @endsection

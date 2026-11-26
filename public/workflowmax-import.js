@@ -3,7 +3,10 @@ const fileInput = form.elements.archive;
 const previewButton = form.querySelector('[type="submit"]');
 const importButton = form.querySelector('[data-confirm]');
 const results = form.querySelector('[data-results]');
-const labels = { clients: 'Clients', jobs: 'Jobs', tasks: 'Tasks', job_tasks: 'Task assignments' };
+const historical = form.dataset.importMode === 'historical-time';
+const labels = historical
+    ? { ready: 'Ready', already_imported: 'Already imported', unmatched_staff: 'Unmatched staff', unmatched_task: 'Unmatched tasks' }
+    : { clients: 'Clients', jobs: 'Jobs', tasks: 'Tasks', job_tasks: 'Task assignments' };
 
 fileInput.addEventListener('change', () => {
     results.textContent = '';
@@ -46,11 +49,15 @@ async function send(importing) {
         }
 
         const note = document.createElement('p');
-        note.textContent = payload.deferred + ' other CSV files will be skipped. Staff accounts, financial history and fields outside the supported mapping stay in the original export.';
+        note.textContent = historical
+            ? 'Only matched entries are imported. Historical time stays outside payroll, billing and approved job budgets.'
+            : payload.deferred + ' other CSV files will be skipped. Staff accounts, financial history and fields outside the supported mapping stay in the original export.';
         results.replaceChildren(list, note);
         if (!payload.can_import) {
             const reason = document.createElement('p');
-            reason.textContent = 'Import is available once, before creating clients, jobs or tasks.';
+            reason.textContent = historical
+                ? 'There are no new matched entries. Check member email addresses and job-task links.'
+                : 'Import is available once, before creating clients, jobs or tasks.';
             results.append(reason);
         }
         importButton.hidden = !payload.can_import;

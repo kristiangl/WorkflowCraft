@@ -1,0 +1,72 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\HistoricalTimeEntry;
+use App\Models\Organisation;
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Tests\TestCase;
+use ZipArchive;
+
+class HistoricalTimeImportTest extends TestCase
+{
+    use RefreshDatabase;
+
+    public function test_only_matched_time_is_imported_once_and_visible_to_its_owner(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin', 'is_active' => true, 'email' => 'admin@example.test']);
+        $staff = User::factory()->create(['is_active' => true, 'email' => 'staff@example.test']);
+        Organisation::whereKey(1)->update(['name' => 'Example studio']);
+        $archive = UploadedFile::fake()->createWithContent('migration.zip', $this->export());
+        $input = ['archive' => $archive];
+        $json = ['Accept' => 'application/json'];
+
+        $this->actingAs($admin)->post(route('setup.preview'), $input, $json)->assertOk();
+        $this->post(route('setup.import'), $input, $json)->assertOk();
+        $this->post(route('setup.time-import'), $input, $json)->assertUnprocessable();
+        $this->post(route('setup.time-preview'), $input, $json)->assertOk()->assertJson([
+            'counts' => ['ready' => 1, 'already_imported' => 0, 'unmatched_staff' => 1, 'unmatched_task' => 1],
+        ]);
+        $this->assertDatabaseCount('historical_time_entries', 0);
+        $this->post(route('setup.time-import'), $input, $json)->assertOk();
+        $this->assertDatabaseCount('historical_time_entries', 1);
+        $this->assertDatabaseCount('timesheet_entries', 0);
+        $this->assertSame($staff->id, HistoricalTimeEntry::sole()->user_id);
+        $this->post(route('setup.time-preview'), $input, $json)->assertOk()->assertJson([
+            'counts' => ['ready' => 0, 'already_imported' => 1], 'can_import' => false,
+        ]);
+        $this->get(route('timesheets.history'))->assertOk()->assertDontSee('Example entry');
+        $this->actingAs($staff)->get(route('timesheets.history'))->assertOk()->assertSee('Example entry')->assertSee('1 h 30 m');
+    }
+
+    private function export(): string
+    {
+        $files = [
+            'clients' => "Id,Name\nc1,Example client\n",
+            'jobs' => "Id,Name,Job No,Client,Status\nj1,Example job,J-101,c1,s1\nj2,Second job,J-102,c1,s1\n",
+            'job_statuses' => "Id,Name\ns1,Completed\n",
+            'tasks' => "Id,Name,Billable Rate\nt1,Drafting,120\n",
+            'job_tasks' => "Id,Job Id,Task Id,Label,Custom Rate,Estimated Minutes,Billable,Completed\na1,j1,t1,Stage 1,,90,1,1\n",
+            'staff' => "Id,Email\nu1,staff@example.test\nu2,missing@example.test\n",
+            'job_timesheets' => "Id,Job No,Task Name,Staff,Date (DD/MM/YYYY),Time (Duration),Note,Billable\n"
+                ."e1,j1,a1,u1,2026-01-03,=\"90\",Example entry,1\n"
+                ."e2,j1,a1,u2,2026-01-03,90,Unknown staff,1\n"
+                ."e3,j2,a1,u1,2026-01-03,90,Wrong job,1\n",
+        ];
+        $path = tempnam(sys_get_temp_dir(), 'workflowcraft-time-test-');
+        $archive = new ZipArchive;
+        $archive->open($path, ZipArchive::OVERWRITE);
+        foreach ($files as $name => $contents) {
+            $archive->addFromString($name.'.csv', $contents);
+        }
+        $archive->close();
+
+        try {
+            return file_get_contents($path);
+        } finally {
+            unlink($path);
+        }
+    }
+}

@@ -10,7 +10,7 @@
 </head>
 <body class="@yield('mode')">
 @auth
-    @unless(request()->routeIs('wallboard'))
+    @unless(request()->routeIs('wallboard', 'password.confirm'))
         <aside class="sidebar">
             <a href="{{ route('dashboard') }}" class="brand" aria-label="WorkflowCraft overview">@include('partials.wordmark')</a>
             <nav aria-label="Workspace">
@@ -25,6 +25,7 @@
                     <a @class(['current' => request()->routeIs('setup.*')]) href="{{ route('setup.team') }}"><span aria-hidden="true">⚙</span> Organisation</a>
                 @endif
                 <a @class(['current' => request()->routeIs('organisations.*')]) href="{{ route('organisations.index') }}"><span aria-hidden="true">⇄</span> Switch organisation</a>
+                <a href="{{ route('account.security') }}"><span aria-hidden="true">◇</span> Account security</a>
                 <span class="nav-label secondary-label">DISPLAY</span>
                 <a href="{{ route('wallboard') }}"><span aria-hidden="true">▣</span> Office wallboard</a>
             </nav>
@@ -38,7 +39,7 @@
 @endauth
 <div class="workspace">
     @auth
-        @unless(request()->routeIs('wallboard'))
+        @unless(request()->routeIs('wallboard', 'password.confirm'))
             <header class="topbar"><span>{{ request()->attributes->get('organisation_membership')?->organisation->name ?? 'Workspace' }} <b aria-hidden="true">/</b> @yield('title', 'Overview')</span><time>{{ now('Australia/Perth')->format('D, j M Y') }}</time></header>
         @endunless
     @endauth
