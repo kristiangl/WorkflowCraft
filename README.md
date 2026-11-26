@@ -4,6 +4,21 @@ WorkflowCraft is an operations workspace for tracking jobs, hours budgets and da
 
 Administrators and managers can create or edit jobs and change where they appear. Staff can browse jobs and add status updates. The board shows the latest update, and each job keeps a dated history with the author.
 
+## Brand
+
+The WorkflowCraft wordmark pairs **Workflow** in white with **Craft** in mint on deep navy. Use the shared Blade wordmark on dark surfaces. The [PNG wordmark](public/brand/workflowcraft-wordmark.png) is ready to use outside the app.
+
+| Use | Colour |
+| --- | --- |
+| Brand background | Deep navy `#101C2D` |
+| Craft accent | Mint `#75E5BB` |
+| Workflow lettering and panel surfaces | White `#FFFFFF` |
+| Workspace background | Cloud `#F4F7F8` |
+| Primary buttons and links | Dark teal `#126654` |
+
+The interface and wordmark use [Geist Sans](https://github.com/vercel/geist-font). The font is served locally with its [SIL Open Font License](public/fonts/Geist-OFL.txt).
+
+
 ## Run locally
 
 Requires PHP 8.2+ with mbstring, Composer, and PDO SQLite or MySQL. Composer checks additional package extensions, including GD and ZIP for PHPWord. The UI uses Blade, Livewire 3 with Alpine and a static stylesheet under `public/`. Node is unnecessary.

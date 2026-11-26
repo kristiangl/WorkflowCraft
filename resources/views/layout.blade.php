@@ -3,6 +3,7 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#101c2d">
     <title>@yield('title', 'Overview') · WorkflowCraft</title>
     <link rel="stylesheet" href="{{ asset('workflow.css') }}">
     @livewireStyles
@@ -11,7 +12,7 @@
 @auth
     @unless(request()->routeIs('wallboard'))
         <aside class="sidebar">
-            <a href="{{ route('dashboard') }}" class="brand"><span class="brand-mark" aria-hidden="true">W</span><span>WorkflowCraft<small>Operations workspace</small></span></a>
+            <a href="{{ route('dashboard') }}" class="brand" aria-label="WorkflowCraft overview">@include('partials.wordmark')</a>
             <nav aria-label="Workspace">
                 <span class="nav-label">WORKSPACE</span>
                 <a @class(['current' => request()->routeIs('dashboard')]) href="{{ route('dashboard') }}"><span aria-hidden="true">▦</span> Overview</a>

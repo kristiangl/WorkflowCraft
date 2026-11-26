@@ -2,15 +2,20 @@
 @section('title', 'Sign in')
 @section('mode', 'login-screen')
 @section('content')
-<section class="login-card">
-    <div class="brand"><span class="brand-mark" aria-hidden="true">W</span><span>WorkflowCraft</span></div>
-    <h1>Sign in</h1>
-    <p>Access your operations workspace.</p>
-    <form action="{{ route('login') }}" method="post" class="form-stack">
-        @csrf
-        <label>Email <input type="email" name="email" value="{{ old('email') }}" autocomplete="username" required autofocus></label>
-        <label>Password <input type="password" name="password" autocomplete="current-password" required></label>
-        <button type="submit" class="button primary">Sign in →</button>
-    </form>
-</section>
+<div class="login-layout">
+    <div class="login-brand">
+        @include('partials.wordmark')
+        <div class="login-art" aria-hidden="true"><i></i><i></i><i></i></div>
+    </div>
+    <section class="login-card" aria-labelledby="login-heading">
+        <h1 id="login-heading">Sign in</h1>
+        <p>Enter your work email and password.</p>
+        <form action="{{ route('login') }}" method="post" class="form-stack">
+            @csrf
+            <label>Work email <input type="email" name="email" value="{{ old('email') }}" autocomplete="username" required autofocus></label>
+            <label>Password <input type="password" name="password" autocomplete="current-password" required></label>
+            <button type="submit" class="button primary">Sign in <span aria-hidden="true">→</span></button>
+        </form>
+    </section>
+</div>
 @endsection

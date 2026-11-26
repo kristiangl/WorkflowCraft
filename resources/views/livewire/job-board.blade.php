@@ -1,7 +1,9 @@
 <div @if($wallboard) wire:poll.60s.keep-alive @endif>
     <div class="page-heading">
         <div>
-            @if($wallboard)<span class="live-label"><i></i> Live · updates every minute</span>@endif
+            @if($wallboard)
+                <div class="wallboard-brand">@include('partials.wordmark') <span class="live-label"><i></i> Live</span></div>
+            @endif
             <h1>{{ $wallboard ? 'Office wallboard' : ($directory ? 'Jobs' : 'Operations overview') }}</h1>
             <p>{{ $wallboard ? now('Australia/Perth')->format('l, j F · g:i a') . ' AWST' : ($directory ? 'Find and manage jobs across their full lifecycle.' : 'Track job progress, budgets and the latest project updates.') }}</p>
         </div>
