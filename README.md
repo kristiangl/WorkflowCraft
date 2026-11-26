@@ -4,6 +4,15 @@ WorkflowCraft is an operations workspace for tracking jobs, hours budgets and da
 
 Administrators and managers can create or edit jobs and change where they appear. Staff can browse jobs and add status updates. The board shows the latest update, and each job keeps a dated history with the author.
 
+## Screenshots
+
+The dashboard and office wallboard below use fictional records from the local demo seeder.
+
+![Operations dashboard with dummy jobs](docs/screenshots/dashboard.jpg)
+
+![Office wallboard with dummy jobs](docs/screenshots/wallboard.jpg)
+
+
 ## Brand
 
 The WorkflowCraft wordmark pairs **Workflow** in white with **Craft** in mint on deep navy. Use the shared Blade wordmark on dark surfaces. The [PNG wordmark](public/brand/workflowcraft-wordmark.png) is ready to use outside the app.
@@ -37,7 +46,29 @@ Create the application directory and copy `.env.example` to `.env` there before 
 
 From cPanel's **Pull or Deploy** tab, select **Update from Remote**, then **Deploy HEAD Commit**. Open the domain and complete the first-launch wizard. [cPanel Git deployment guide](https://docs.cpanel.net/knowledge-base/web-services/guide-to-git-set-up-deployment/)
 
-The cPanel script installs PHP dependencies, runs migrations and caches the app configuration, routes and views. Back up the database before deploying migrations. Keep the local demo seeder out of production workflows.
+The cPanel script installs PHP dependencies, runs migrations and caches configuration, routes and views. Existing installations are backed up automatically before changes. Keep the local demo seeder out of production workflows.
+
+## Updates and automatic backups
+
+The supported production path is a Linux/cPanel install with PHP CLI, Composer, Git, Bash, rsync, tar, and flock. MySQL or MariaDB installations also need a compatible `mysqldump` or `mariadb-dump` binary. Set `WORKFLOWCRAFT_MYSQL_DUMP_BIN` to its path if it is named differently. Keep the application in a dedicated directory and its persistent application files under `storage/`. Keep custom SQLite files outside the installation, or use `database/database.sqlite`.
+
+To install a [GitHub release tag](https://github.com/kristiangl/WorkflowCraft/tags), connect over SSH and run from the installed application directory:
+
+```sh
+bash deploy/update.sh v0.1.0
+```
+
+Use the exact version you intend to install. The script fetches that tag and prints its commit. The command targets the same application directory as cPanel; set `WORKFLOWCRAFT_DEPLOY_PATH` if using a custom path. Use `WORKFLOWCRAFT_REPOSITORY` for a trusted fork. The command refuses to replace an already-installed release tag with the same or an older version. cPanel deployments use the same backup and update script. Pick a single update workflow for an installation to keep its version marker meaningful.
+
+Before an existing installation changes, WorkflowCraft enters maintenance mode and writes a private backup under `~/workflowcraft-backups` or `WORKFLOWCRAFT_BACKUP_PATH`. Each complete backup contains a database export, an archive of the previous installation (including `.env`, dependencies, and uploaded files under `storage/`), and a `complete` marker. Database backups use a consistent SQLite snapshot or a transactional MySQL/MariaDB dump. Stop external workers and other database writers during updates. Ensure the backup disk has space and protect backups as carefully as the live installation.
+
+A failed backup aborts the update before application files are changed. If an update fails after copying files begins, the installation stays in maintenance mode. For recovery, take the server out of rotation, verify the reported backup has a `complete` marker, and restore its files into a clean installation directory. Restore the matching database into an empty database using the appropriate database client, update `.env` if the restored location differs, clear cached configuration, verify the restored application, and run `php artisan up`. For SQLite, restore from the separate `database.sqlite` snapshot. Keep copies of backups according to your retention needs.
+
+## Roadmap
+
+- **Multiple organisations per private installation**. Separate email accounts can belong to different organisations. A single account can also hold memberships in multiple organisations, with a different role in each and a switcher in the app. Migrate current data into a default organisation. Enforce the active membership for every screen, route, Livewire action, import, background task and export, with cross-organisation access tests before enabling switching. The current release supports one organisation per installation.
+- **Historical WorkflowMax migration**. Resolve staff identities and job task assignments explicitly before importing historical time. Then add contacts, expenses, invoices and payments with reconciliation.
+- **Account security, payroll and billing**. Add authenticator-app 2FA, passkeys, per-staff leave accrual, invoicing and reporting.
 
 ## First launch and WorkflowMax import
 
@@ -86,3 +117,7 @@ The feature map uses the public help centre for the current BlueRock product. Th
 - Store an effective-dated annual entitlement per staff member and leave type, entered in days or hours. When entered in days, convert it using the staff member's configured ordinary hours per leave day. An entitlement already set for that employee is accrued against their own annual ordinary-hours schedule. For example, someone entitled to 15 days for a full year on their schedule accrues 7.5 days over half a year of qualifying service on the same schedule. Use the employee's applicable minimum and preserve rate changes and ledger history. [Fair Work annual leave](https://www.fairwork.gov.au/leave/annual-leave), [Fair Work paid personal leave](https://www.fairwork.gov.au/leave/sick-and-carers-leave/paid-sick-and-carers-leave)
 - Use password plus a time-based code from an authenticator app, with single-use recovery codes. Require successful code confirmation at enrolment and before password-based sign-in grants access. Permit a registered passkey as a quick sign-in path with authenticator user verification required. Users should be able to register and revoke multiple passkeys. Treat each credential as trusted after enrolment and account for passkey providers that sync credentials across devices. Keep sensitive account changes behind recent verification. [Laravel Fortify](https://laravel.com/docs/13.x/fortify), [WebAuthn](https://www.w3.org/TR/webauthn-3/), [Passkey types](https://passkeys.dev/docs/reference/terms/)
 - Authenticator codes and passkeys can run on the application and the user's device without SMS delivery or a paid authentication API. Production passkeys require HTTPS and a stable domain for the WebAuthn relying-party ID. Verify registration, sign-in, revocation and account recovery before enabling the feature for staff. Authentication currently uses a password. The leave ledger and upgraded sign-in flows are pending implementation.
+
+## License
+
+WorkflowCraft is available under the [MIT License](LICENSE).
