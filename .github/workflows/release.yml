@@ -17,6 +17,10 @@ jobs:
           php-version: '8.2'
           extensions: mbstring, gd, zip, pdo_sqlite
           tools: composer
+      - name: Install locked dependencies for tests
+        run: composer install --no-interaction --prefer-dist
+      - name: Run tests
+        run: cp .env.example .env && php artisan key:generate && php artisan test && rm .env
       - name: Install locked production dependencies
         run: composer install --no-dev --no-interaction --prefer-dist --optimize-autoloader
       - name: Build release ZIPs

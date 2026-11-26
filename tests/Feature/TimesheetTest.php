@@ -34,27 +34,34 @@ class TimesheetTest extends TestCase
         $this->assertDatabaseCount('timesheet_weeks', 1);
         $sheet = TimesheetWeek::firstOrFail();
         $entry = TimesheetEntry::firstOrFail();
-        $this->assertSame('150.00', $entry->labourCost());
+        // Staff cannot set their own pay multiplier; the submitted 1.50 is ignored.
+        $this->assertSame('1.00', $entry->multiplier);
+        $this->assertSame('100.00', $entry->labourCost());
         $this->assertSame('312.50', $entry->chargeOut());
         $this->post(route('timesheets.submit', $sheet))->assertRedirect();
+        $this->put(route('timesheets.adjust', [$sheet, $entry]), ['multiplier' => '1.50', 'multiply_billable' => false, 'is_ordinary' => true])->assertForbidden();
         $this->put(route('timesheets.update', $entry), $fields)->assertConflict();
         $this->get(route('timesheets.queue'))->assertForbidden();
         $this->assertSame(8.0, $job->fresh()->budgetHoursUsed());
 
         $this->actingAs($admin)->get(route('timesheets.queue'))->assertOk()->assertSee($staff->name);
         $this->put(route('timesheets.update', $entry), $fields)->assertNotFound();
-        $this->get(route('timesheets.review', $sheet))->assertOk()->assertSee('Review decision');
+        $this->get(route('timesheets.review', $sheet))->assertOk()->assertSee('Review decision')->assertSee('Save pay settings');
+        $this->put(route('timesheets.adjust', [$sheet, $entry]), ['multiplier' => '1.50', 'multiply_billable' => false, 'is_ordinary' => true])->assertRedirect();
+        $this->assertSame('150.00', $entry->fresh()->labourCost());
         $this->post(route('timesheets.decide', $sheet), ['decision' => 'returned'])->assertSessionHasErrors('review_note');
         $this->post(route('timesheets.decide', $sheet), ['decision' => 'returned', 'review_note' => 'Please check billing.'])->assertRedirect();
         $this->put(route('setup.pay-rate', $staff), ['base_pay_rate' => 60])->assertRedirect();
         $assignment->update(['override_billable_rate' => 180]);
 
         $this->actingAs($staff->fresh())->get(route('timesheets.index', ['week' => $date]))->assertOk()->assertSee('Please check billing.');
-        $this->put(route('timesheets.update', $entry), array_replace($fields, ['multiply_billable' => true]))->assertRedirect();
-        $this->assertSame('468.75', $entry->fresh()->chargeOut());
+        $this->put(route('timesheets.update', $entry), array_replace($fields, ['multiply_billable' => true, 'multiplier' => '9.99']))->assertRedirect();
+        $this->assertSame('312.50', $entry->fresh()->chargeOut());
         $this->assertSame('150.00', $entry->fresh()->labourCost());
         $this->post(route('timesheets.submit', $sheet))->assertRedirect();
-        $this->actingAs($admin)->post(route('timesheets.decide', $sheet), ['decision' => 'approved'])->assertRedirect();
+        $this->actingAs($admin)->put(route('timesheets.adjust', [$sheet, $entry]), ['multiplier' => '1.50', 'multiply_billable' => true, 'is_ordinary' => true])->assertRedirect();
+        $this->assertSame('468.75', $entry->fresh()->chargeOut());
+        $this->post(route('timesheets.decide', $sheet), ['decision' => 'approved'])->assertRedirect();
         $this->assertSame('approved', $sheet->fresh()->status);
         $this->get(route('timesheets.queue', ['status' => 'approved']))->assertOk()->assertSee($staff->name);
         $this->assertSame(10.5, $job->fresh()->budgetHoursUsed());
@@ -66,5 +73,11 @@ class TimesheetTest extends TestCase
         $this->assertSame(8.0, $job->fresh()->budgetHoursUsed());
         $this->assertSame(0, WorkJob::overHoursBudget()->count());
         $this->actingAs($staff)->delete(route('timesheets.delete', $entry))->assertConflict();
+
+        $this->actingAs($admin)->post(route('timesheets.decide', $sheet), ['decision' => 'reopened'])->assertSessionHasErrors('review_note');
+        $this->post(route('timesheets.decide', $sheet), ['decision' => 'reopened', 'review_note' => 'Wrong job.'])->assertRedirect();
+        $this->assertSame('returned', $sheet->fresh()->status);
+        $this->post(route('timesheets.decide', $sheet), ['decision' => 'reopened', 'review_note' => 'Again.'])->assertConflict();
+        $this->actingAs($staff)->delete(route('timesheets.delete', $entry))->assertRedirect();
     }
 }

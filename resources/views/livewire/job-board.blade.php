@@ -5,7 +5,7 @@
                 <div class="wallboard-brand">@include('partials.wordmark') <span class="live-label"><i></i> Live</span></div>
             @endif
             <h1>{{ $wallboard ? 'Office wallboard' : ($directory ? 'Jobs' : 'Operations overview') }}</h1>
-            <p>{{ $wallboard ? now('Australia/Perth')->format('l, j F · g:i a') . ' AWST' : ($directory ? 'Find and manage jobs across their full lifecycle.' : 'Track job progress, budgets and the latest project updates.') }}</p>
+            <p>{{ $wallboard ? now(\App\Models\Organisation::timezone())->format('l, j F · g:i a T') : ($directory ? 'Find and manage jobs across their full lifecycle.' : 'Track job progress, budgets and the latest project updates.') }}</p>
         </div>
         <div class="actions">
             @if($wallboard)
@@ -70,7 +70,7 @@
                                         <span class="badge {{ $statuses[$status?->status_label] ?? 'neutral' }}"><i></i>{{ $status?->status_label ?? ($status ? 'Update posted' : 'No updates') }}</span>
                                         @if($status)
                                             <span class="status-note">{{ Str::limit($status->note, 60) }}</span>
-                                            <time datetime="{{ $status->created_at->toIso8601String() }}">{{ $status->created_at->timezone('Australia/Perth')->format('j M · g:i a') }}</time>
+                                            <time datetime="{{ $status->created_at->toIso8601String() }}">{{ $status->created_at->timezone(\App\Models\Organisation::timezone())->format('j M · g:i a') }}</time>
                                         @endif
                                     </button>
                                     <dialog x-ref="history" class="status-dialog" aria-labelledby="status-title-{{ $job->id }}">

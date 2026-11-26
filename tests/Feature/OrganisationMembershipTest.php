@@ -16,26 +16,31 @@ class OrganisationMembershipTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_default_membership_stays_current_without_changing_a_second_membership(): void
+    public function test_saving_an_account_never_changes_organisation_memberships(): void
     {
         $user = User::factory()->create(['role' => 'admin', 'base_pay_rate' => 42.50]);
         $second = DB::table('organisations')->insertGetId(['name' => 'Second workspace']);
-
-        $otherMembership = $user->memberships()->create([
-            'organisation_id' => $second,
-            'role' => 'staff',
-            'base_pay_rate' => 20,
-        ]);
+        $otherMembership = $user->memberships()->create(['organisation_id' => $second, 'role' => 'staff', 'base_pay_rate' => 20]);
 
         $user->role = 'manager';
         $user->base_pay_rate = 53;
         $user->save();
+        $outsider = User::factory()->make();
+        $outsider->save();
 
         $default = Organisation::installation()->memberships()->where('user_id', $user->id)->sole();
-        $this->assertSame('manager', $default->role);
-        $this->assertSame('53.00', $default->base_pay_rate);
+        $this->assertSame('admin', $default->role);
+        $this->assertSame('42.50', $default->base_pay_rate);
         $this->assertSame('staff', $otherMembership->fresh()->role);
-        $this->assertSame('20.00', $otherMembership->fresh()->base_pay_rate);
+        $this->assertSame(0, $outsider->memberships()->count());
+    }
+
+    public function test_records_cannot_be_created_without_a_selected_organisation(): void
+    {
+        Organisation::useByDefault(null);
+
+        $this->expectException(\LogicException::class);
+        Client::create(['name' => 'Unscoped client']);
     }
 
     public function test_default_workspace_queries_ignore_records_owned_by_another_organisation(): void

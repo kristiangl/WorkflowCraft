@@ -32,7 +32,7 @@ class PayrollController extends Controller
         $this->admin($request);
         $dates = $request->validate([
             'start_date' => 'required|date_format:Y-m-d',
-            'end_date' => 'required|date_format:Y-m-d|after_or_equal:start_date|before_or_equal:'.now('Australia/Perth')->toDateString(),
+            'end_date' => 'required|date_format:Y-m-d|after_or_equal:start_date|before_or_equal:'.now(Organisation::timezone())->toDateString(),
         ]);
 
         $period = DB::transaction(function () use ($dates) {
@@ -78,7 +78,7 @@ class PayrollController extends Controller
     public function entitlement(Request $request, User $user)
     {
         $this->admin($request);
-        abort_unless(User::inCurrentOrganisation()->whereKey($user->id)->exists(), 404);
+        abort_unless(User::everInCurrentOrganisation()->whereKey($user->id)->exists(), 404);
         $data = $request->validate([
             'effective_from' => ['required', 'date_format:Y-m-d', Rule::unique('leave_entitlements')
                 ->where('organisation_id', Organisation::currentId())->where('user_id', $user->id)],
@@ -95,7 +95,7 @@ class PayrollController extends Controller
     public function adjust(Request $request, User $user)
     {
         $this->admin($request);
-        abort_unless(User::inCurrentOrganisation()->whereKey($user->id)->exists(), 404);
+        abort_unless(User::everInCurrentOrganisation()->whereKey($user->id)->exists(), 404);
         $data = $request->validate([
             'leave_type' => 'required|in:annual,personal',
             'hours' => 'required|numeric|decimal:0,2|between:-10000,10000|not_in:0',
@@ -137,6 +137,8 @@ class PayrollController extends Controller
     public function reviewLeave(Request $request, LeaveRequest $leave)
     {
         $this->admin($request);
+        abort_if($leave->user_id === $request->user()->id && ! $request->user()->maySelfReview(['admin']), 403,
+            'Another administrator needs to review your own leave.');
         $data = $request->validate(['decision' => 'required|in:approved,declined']);
         DB::transaction(function () use ($leave, $data, $request) {
             Payroll::lockOrganisation();

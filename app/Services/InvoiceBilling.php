@@ -29,7 +29,7 @@ class InvoiceBilling
     public function create(WorkJob $job, User $user, array $data): Invoice
     {
         return DB::transaction(function () use ($job, $user, $data) {
-            Organisation::whereKey(Organisation::currentId())->lockForUpdate()->firstOrFail();
+            $organisation = Organisation::whereKey(Organisation::currentId())->lockForUpdate()->firstOrFail();
             $existing = Invoice::where('request_key', $data['request_key'])->first();
             if ($existing) {
                 abort_unless($existing->work_job_id === $job->id, 409);
@@ -40,7 +40,10 @@ class InvoiceBilling
             $mode = $job->billing_type === 'fixed_fee' ? 'fixed' : 'actual';
             $invoice = Invoice::create([
                 'work_job_id' => $job->id, 'created_by' => $user->id, 'request_key' => $data['request_key'],
-                'client_name' => $job->client->name, 'organisation_name' => Organisation::current()->name ?? config('app.name'),
+                // The organisation row is locked above, so each organisation gets its own gap-free sequence.
+                'number' => (int) Invoice::max('number') + 1,
+                'client_name' => $job->client->name, 'organisation_name' => $organisation->name ?? config('app.name'),
+                'organisation_abn' => $organisation->abn, 'organisation_address' => $organisation->address,
                 'mode' => $mode, 'cutoff_date' => $data['cutoff_date'] ?? null,
                 'invoice_date' => $data['invoice_date'], 'due_date' => $data['due_date'],
             ]);

@@ -3,9 +3,11 @@
 namespace App\Http\Controllers;
 
 use App\Models\Organisation;
+use App\Models\OrganisationMembership;
 use App\Models\User;
 use App\Services\WorkflowMaxImport;
 use App\Services\WorkflowMaxTimeImport;
+use App\Support\SetupCode;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -21,7 +23,9 @@ class SetupController extends Controller
             return redirect()->route('login');
         }
 
-        return view('setup.start');
+        SetupCode::ensure();
+
+        return view('setup.start', ['codeRequired' => SetupCode::required(), 'codePath' => SetupCode::RELATIVE_PATH]);
     }
 
     public function create(Request $request)
@@ -29,14 +33,19 @@ class SetupController extends Controller
         abort_if(User::exists(), 404);
         $data = $request->validate($this->accountRules() + [
             'organisation' => 'required|string|max:255',
+            'setup_code' => 'nullable|string|max:64',
         ]);
+        if (! SetupCode::matches($data['setup_code'] ?? null)) {
+            throw ValidationException::withMessages(['setup_code' => 'The setup code is incorrect. Copy it from '.SetupCode::RELATIVE_PATH.' on your host.']);
+        }
 
         $owner = DB::transaction(function () use ($data) {
             abort_unless(Organisation::whereKey(1)->whereNull('name')->update(['name' => $data['organisation']]) === 1, 404);
             abort_if(User::exists(), 404);
 
-            return $this->createUser($data, 'admin');
+            return $this->createUser($data, 'admin', Organisation::DEFAULT_ID);
         });
+        SetupCode::forget();
 
         Auth::login($owner);
         $request->session()->regenerate();
@@ -68,7 +77,7 @@ class SetupController extends Controller
         $this->authorizeAdmin($request);
         abort_if(Organisation::current()->name === null, 409);
         $data = $request->validate($this->accountRules() + ['role' => ['required', Rule::in(['manager', 'staff'])]]);
-        DB::transaction(fn () => $this->createUser($data, $data['role']));
+        DB::transaction(fn () => $this->createUser($data, $data['role'], Organisation::currentId()));
 
         return redirect()->route('setup.team')->with('notice', 'User created.');
     }
@@ -78,13 +87,10 @@ class SetupController extends Controller
         $this->authorizeAdmin($request);
         $data = $request->validate(['email' => 'required|email|max:255', 'role' => 'required|in:manager,staff']);
         $user = User::whereEmail($data['email'])->where('is_active', true)->first();
-        if (! $user) {
-            throw ValidationException::withMessages(['email' => 'An active account with that email was not found.']);
-        }
+        $user?->memberships()->firstOrCreate(['organisation_id' => Organisation::currentId()], ['role' => $data['role']]);
 
-        $user->memberships()->firstOrCreate(['organisation_id' => Organisation::currentId()], ['role' => $data['role']]);
-
-        return back()->with('notice', 'The invitation is available in the account’s organisation switcher.');
+        // The same reply either way, so admins of other organisations cannot probe which emails have accounts.
+        return back()->with('notice', 'If an active account uses that email, the invitation is now in its organisation switcher.');
     }
 
     public function payRate(Request $request, User $user)
@@ -92,15 +98,44 @@ class SetupController extends Controller
         $this->authorizeAdmin($request);
         $data = $request->validate(['base_pay_rate' => 'required|numeric|decimal:0,2|between:0,99999999.99']);
         $membership = $user->memberships()->accepted()->where('organisation_id', Organisation::currentId())->firstOrFail();
-        DB::transaction(function () use ($membership, $user, $data) {
-            $membership->update($data);
-            if ($membership->organisation_id === Organisation::DEFAULT_ID) {
-                $user->base_pay_rate = $data['base_pay_rate'];
-                $user->saveQuietly();
-            }
-        });
+        $membership->update($data);
 
         return back()->with('notice', 'Base pay rate saved.');
+    }
+
+    public function memberRole(Request $request, OrganisationMembership $membership)
+    {
+        $membership = $this->managedMembership($request, $membership);
+        $data = $request->validate(['role' => ['required', Rule::in(OrganisationMembership::ROLES)]]);
+        $membership->update($data);
+
+        return back()->with('notice', 'Role updated.');
+    }
+
+    public function suspendMember(Request $request, OrganisationMembership $membership)
+    {
+        $membership = $this->managedMembership($request, $membership);
+        abort_unless($membership->accepted_at, 409, 'Cancel the invitation instead.');
+        $membership->update(['suspended_at' => $membership->suspended_at ?? now()]);
+
+        return back()->with('notice', 'Access suspended. Their time, leave and pay history is kept.');
+    }
+
+    public function reactivateMember(Request $request, OrganisationMembership $membership)
+    {
+        $membership = $this->managedMembership($request, $membership);
+        $membership->update(['suspended_at' => null]);
+
+        return back()->with('notice', 'Access restored.');
+    }
+
+    public function cancelInvitation(Request $request, OrganisationMembership $membership)
+    {
+        $membership = $this->managedMembership($request, $membership);
+        abort_if($membership->accepted_at, 409, 'Suspend accepted members instead of removing them.');
+        $membership->delete();
+
+        return back()->with('notice', 'Invitation cancelled.');
     }
 
     public function importPage(Request $request)
@@ -197,19 +232,25 @@ class SetupController extends Controller
         ];
     }
 
-    private function createUser(array $data, string $role): User
+    private function createUser(array $data, string $role, int $organisationId): User
     {
         $user = new User($data);
         $user->role = $role;
         $user->is_active = true;
-        if (Organisation::currentId() === Organisation::DEFAULT_ID) {
-            $user->save();
-        } else {
-            $user->saveQuietly();
-            $user->memberships()->create(['organisation_id' => Organisation::currentId(), 'role' => $role, 'accepted_at' => now()]);
-        }
+        $user->save();
+        $user->joinOrganisation($organisationId, $role);
 
         return $user;
+    }
+
+    /** A membership in the current organisation other than the admin's own, so an admin cannot lock themselves out. */
+    private function managedMembership(Request $request, OrganisationMembership $membership): OrganisationMembership
+    {
+        $this->authorizeAdmin($request);
+        abort_unless($membership->organisation_id === Organisation::currentId(), 404);
+        abort_if($membership->user_id === $request->user()->id, 409, 'Ask another administrator to change your own access.');
+
+        return $membership;
     }
 
     private function authorizeAdmin(Request $request): void

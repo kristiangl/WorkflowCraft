@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\Organisation;
 use App\Models\User;
 use App\Models\WorkJob;
+use App\Support\SetupCode;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Tests\TestCase;
@@ -17,11 +18,17 @@ class SetupTest extends TestCase
     public function test_first_launch_creates_owner_and_admin_can_import_confirmed_export(): void
     {
         $this->get('/login')->assertRedirect(route('setup.start'));
-        $this->get(route('setup.start'))->assertOk()->assertSee('Create your organisation');
+        $this->get(route('setup.start'))->assertOk()->assertSee('Create your organisation')->assertSee(SetupCode::RELATIVE_PATH);
         $owner = ['name' => 'Alex Kelly', 'email' => 'alex@example.test',
             'password' => 'Example-pass-123', 'password_confirmation' => 'Example-pass-123'];
-        $this->post(route('setup.create'), $owner + ['organisation' => 'Example Design'])
+        $this->post(route('setup.create'), $owner + ['organisation' => 'Example Design', 'setup_code' => 'WRONG-CODE'])
+            ->assertSessionHasErrors('setup_code');
+        $this->assertDatabaseCount('users', 0);
+        $code = strtolower(trim(file_get_contents(SetupCode::path())));
+        $this->post(route('setup.create'), $owner + ['organisation' => 'Example Design', 'setup_code' => $code])
             ->assertRedirect(route('setup.team'));
+        $this->assertFileDoesNotExist(SetupCode::path());
+        $this->assertDatabaseHas('organisation_memberships', ['organisation_id' => 1, 'role' => 'admin']);
         $this->assertAuthenticated();
         $this->assertDatabaseHas('users', ['email' => $owner['email'], 'role' => 'admin']);
         $this->assertSame('Example Design', Organisation::installation()->name);
@@ -58,14 +65,22 @@ class SetupTest extends TestCase
     public function test_production_setup_closes_after_creating_the_first_account(): void
     {
         config(['app.env' => 'production']);
+        $this->get(route('setup.start'))->assertOk();
         $data = ['organisation' => 'Example Design', 'name' => 'Alex Kelly', 'email' => 'alex@example.test',
-            'password' => 'Example-pass-123', 'password_confirmation' => 'Example-pass-123'];
+            'password' => 'Example-pass-123', 'password_confirmation' => 'Example-pass-123',
+            'setup_code' => trim(file_get_contents(SetupCode::path()))];
 
         $this->post(route('setup.create'), $data)
             ->assertRedirect(route('setup.team'));
         $this->post(route('logout'));
         $this->get(route('setup.start'))->assertRedirect(route('login'));
         $this->post(route('setup.create'), $data)->assertNotFound();
+    }
+
+    protected function tearDown(): void
+    {
+        SetupCode::forget();
+        parent::tearDown();
     }
 
     private function export(): string

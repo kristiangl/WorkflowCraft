@@ -63,6 +63,8 @@ class JobExpenseController extends Controller
     {
         $this->matchJob($job, $expense);
         abort_unless($request->user()->canManageJobs(), 403);
+        abort_if($expense->user_id === $request->user()->id && ! $request->user()->maySelfReview(), 403,
+            'Another manager or administrator needs to review your own expense.');
         $data = $request->validate([
             'decision' => 'required|in:approved,returned',
             'review_note' => 'required_if:decision,returned|nullable|string|max:2000',
@@ -91,7 +93,7 @@ class JobExpenseController extends Controller
     private function validateExpense(Request $request, bool $allowReceipt = true): array
     {
         $data = $request->validate([
-            'expense_date' => 'required|date_format:Y-m-d|before_or_equal:'.now('Australia/Perth')->toDateString(),
+            'expense_date' => 'required|date_format:Y-m-d|before_or_equal:'.now(Organisation::timezone())->toDateString(),
             'description' => 'required|string|max:255',
             'supplier' => 'nullable|string|max:255',
             'cost_amount' => 'required|numeric|decimal:0,2|between:0,9999999999.99',

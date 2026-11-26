@@ -44,7 +44,7 @@
 <div class="workspace">
     @auth
         @unless(request()->routeIs('wallboard', 'password.confirm'))
-            <header class="topbar"><span>{{ request()->attributes->get('organisation_membership')?->organisation->name ?? 'Workspace' }} <b aria-hidden="true">/</b> @yield('title', 'Overview')</span><time>{{ now('Australia/Perth')->format('D, j M Y') }}</time></header>
+            <header class="topbar"><span>{{ request()->attributes->get('organisation_membership')?->organisation->name ?? 'Workspace' }} <b aria-hidden="true">/</b> @yield('title', 'Overview')</span><time>{{ now(\App\Models\Organisation::timezone())->format('D, j M Y') }}</time></header>
         @endunless
     @endauth
     <main class="content">

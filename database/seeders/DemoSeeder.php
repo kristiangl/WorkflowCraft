@@ -3,6 +3,7 @@
 namespace Database\Seeders;
 
 use App\Models\Client;
+use App\Models\Organisation;
 use App\Models\User;
 use App\Models\WorkJob;
 use Illuminate\Database\Seeder;
@@ -18,20 +19,22 @@ class DemoSeeder extends Seeder
             return;
         }
 
-        DB::transaction(function () {
+        Organisation::actingAs(Organisation::DEFAULT_ID, fn () => DB::transaction(function () {
             $admin = User::firstOrCreate(['email' => 'demo@workflowcraft.test'], [
                 'name' => 'Jordan Lee',
                 'password' => 'workflowcraft-local',
             ]);
             $admin->role = 'admin';
             $admin->save();
+            $admin->memberships()->updateOrCreate(['organisation_id' => Organisation::DEFAULT_ID], ['role' => 'admin', 'accepted_at' => now()]);
 
             $leads = collect(['Avery Chen', 'Taylor James', 'Morgan Patel'])->mapWithKeys(function ($name) {
                 $email = str_replace(' ', '.', strtolower($name)).'@workflowcraft.test';
 
-                return [$name => User::firstOrCreate(['email' => $email], [
-                    'name' => $name, 'password' => str()->random(48),
-                ])];
+                $user = User::firstOrCreate(['email' => $email], ['name' => $name, 'password' => str()->random(48)]);
+                $user->memberships()->firstOrCreate(['organisation_id' => Organisation::DEFAULT_ID], ['role' => 'staff', 'accepted_at' => now()]);
+
+                return [$name => $user];
             });
 
             $rows = [
@@ -60,6 +63,6 @@ class DemoSeeder extends Seeder
                     $update->save();
                 }
             }
-        });
+        }));
     }
 }

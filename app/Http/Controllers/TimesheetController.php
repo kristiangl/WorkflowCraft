@@ -51,7 +51,8 @@ class TimesheetController extends Controller
     {
         $this->manager($request);
 
-        return $this->page($sheet, $sheet->week_start, true);
+        return $this->page($sheet, $sheet->week_start, true)
+            ->with('canDecide', $sheet->user_id !== $request->user()->id || $request->user()->maySelfReview());
     }
 
     public function save(Request $request, ?TimesheetEntry $entry = null)
@@ -62,10 +63,8 @@ class TimesheetController extends Controller
             'entry_date' => ['required', 'date_format:Y-m-d', 'before_or_equal:'.$this->today()],
             'hours' => ['required', 'numeric', 'decimal:0,2', 'between:0.01,24'],
             'notes' => ['nullable', 'string', 'max:2000'],
-            'multiplier' => ['required', 'numeric', 'decimal:0,2', 'between:0.01,9.99'],
-            'multiply_billable' => ['required', 'boolean'],
-            'is_ordinary' => ['sometimes', 'boolean'],
         ]);
+        // Pay multipliers and leave-accrual flags affect gross pay, so only a reviewer sets them (see adjust()).
         $start = $this->monday($data['entry_date']);
         $user = $request->user();
 
@@ -107,7 +106,7 @@ class TimesheetController extends Controller
             if ($entry) {
                 $entry->update($data);
             } else {
-                $sheet->entries()->create($data);
+                $sheet->entries()->create($data + ['multiplier' => '1.00', 'multiply_billable' => false, 'is_ordinary' => true]);
             }
         }, 3);
 
@@ -144,23 +143,60 @@ class TimesheetController extends Controller
         return redirect()->route('timesheets.index', ['week' => $sheet->week_start->toDateString()])->with('notice', 'Week submitted for review.');
     }
 
+    public function adjust(Request $request, TimesheetWeek $sheet, TimesheetEntry $entry)
+    {
+        $this->manager($request);
+        $this->notOwnWeek($request, $sheet);
+        $data = $request->validate([
+            'multiplier' => ['required', 'numeric', 'decimal:0,2', 'between:0.01,9.99'],
+            'multiply_billable' => ['required', 'boolean'],
+            'is_ordinary' => ['required', 'boolean'],
+        ]);
+        DB::transaction(function () use ($sheet, $entry, $data) {
+            Payroll::lockOrganisation();
+            $locked = TimesheetWeek::whereKey($sheet->id)->lockForUpdate()->firstOrFail();
+            abort_unless($locked->status === 'submitted', 409, 'Adjust pay settings while the week is awaiting review.');
+            $entry = $locked->entries()->findOrFail($entry->id);
+            PayrollPeriod::checkDate($entry->entry_date->toDateString());
+            $entry->update($data);
+        }, 3);
+
+        return redirect()->route('timesheets.review', $sheet)->with('notice', 'Pay settings saved.');
+    }
+
     public function decide(Request $request, TimesheetWeek $sheet)
     {
         $this->manager($request);
-        $data = $request->validate(['decision' => 'required|in:approved,returned', 'review_note' => 'required_if:decision,returned|nullable|string|max:2000']);
+        $this->notOwnWeek($request, $sheet);
+        $data = $request->validate([
+            'decision' => 'required|in:approved,returned,reopened',
+            'review_note' => 'required_unless:decision,approved|nullable|string|max:2000',
+        ]);
         $changed = DB::transaction(function () use ($sheet, $data, $request) {
             Payroll::lockOrganisation();
+            $from = $data['decision'] === 'reopened' ? 'approved' : 'submitted';
+            if ($from === 'approved') {
+                $locked = TimesheetWeek::whereKey($sheet->id)->lockForUpdate()->firstOrFail();
+                if ($locked->entries()->whereNotNull('invoice_id')->exists()) {
+                    throw ValidationException::withMessages(['decision' => 'Void the invoice that bills this week before reopening it.']);
+                }
+                foreach ($locked->entries()->pluck('entry_date') as $date) {
+                    PayrollPeriod::checkDate($date->toDateString(), 'decision');
+                }
+            }
 
-            return TimesheetWeek::whereKey($sheet->id)->where('status', 'submitted')->update([
-                'status' => $data['decision'],
+            return TimesheetWeek::whereKey($sheet->id)->where('status', $from)->update([
+                'status' => $data['decision'] === 'approved' ? 'approved' : 'returned',
                 'review_note' => $data['review_note'] ?? null,
                 'reviewed_by' => $request->user()->id,
                 'reviewed_at' => now(),
             ]);
         }, 3);
-        abort_unless($changed, 409, 'This week is no longer awaiting review.');
+        abort_unless($changed, 409, 'This week has already been reviewed.');
 
-        return redirect()->route('timesheets.queue')->with('notice', $data['decision'] === 'approved' ? 'Week approved.' : 'Week returned.');
+        return redirect()->route('timesheets.queue')->with('notice', match ($data['decision']) {
+            'approved' => 'Week approved.', 'returned' => 'Week returned.', 'reopened' => 'Week reopened for changes.',
+        });
     }
 
     private function page(?TimesheetWeek $sheet, CarbonImmutable $start, bool $review = false)
@@ -186,12 +222,12 @@ class TimesheetController extends Controller
 
     private function monday(string $date): CarbonImmutable
     {
-        return CarbonImmutable::parse($date, 'Australia/Perth')->startOfWeek(CarbonImmutable::MONDAY);
+        return CarbonImmutable::parse($date, Organisation::timezone())->startOfWeek(CarbonImmutable::MONDAY);
     }
 
     private function today(): string
     {
-        return now('Australia/Perth')->toDateString();
+        return now(Organisation::timezone())->toDateString();
     }
 
     private function active(Request $request): void
@@ -202,5 +238,11 @@ class TimesheetController extends Controller
     private function manager(Request $request): void
     {
         abort_unless($request->user()->canManageJobs(), 403);
+    }
+
+    private function notOwnWeek(Request $request, TimesheetWeek $sheet): void
+    {
+        abort_if($sheet->user_id === $request->user()->id && ! $request->user()->maySelfReview(), 403,
+            'Another manager or administrator needs to review your own timesheet.');
     }
 }

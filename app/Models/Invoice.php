@@ -15,7 +15,7 @@ class Invoice extends Model
 
     protected $fillable = [
         'work_job_id', 'created_by', 'request_key', 'client_name', 'organisation_name',
-        'mode', 'status', 'cutoff_date', 'invoice_date', 'due_date', 'approved_by',
+        'mode', 'status', 'number', 'organisation_abn', 'organisation_address', 'cutoff_date', 'invoice_date', 'due_date', 'approved_by',
         'approved_at', 'paid_at', 'voided_at',
     ];
 
@@ -36,7 +36,13 @@ class Invoice extends Model
 
     public function number(): string
     {
-        return 'INV-'.str_pad((string) $this->id, 6, '0', STR_PAD_LEFT);
+        return 'INV-'.str_pad((string) ($this->number ?? $this->id), 6, '0', STR_PAD_LEFT);
+    }
+
+    /** Australian GST: a document showing GST must be titled a tax invoice. */
+    public function title(): string
+    {
+        return $this->totals()['gst'] > 0 ? 'Tax invoice' : 'Invoice';
     }
 
     public function totals(): array

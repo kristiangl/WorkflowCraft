@@ -25,7 +25,7 @@ class WorkflowMaxTimeImport
     public function prepare(string $path): array
     {
         [$tables] = $this->archive->readArchive($path, self::COLUMNS);
-        $users = User::inCurrentOrganisation()->get(['id', 'email'])->groupBy(fn (User $user) => mb_strtolower($user->email));
+        $users = User::everInCurrentOrganisation()->get(['id', 'email'])->groupBy(fn (User $user) => mb_strtolower($user->email));
         $assignments = JobTask::whereHas('job')->whereHas('task')->with(['job', 'task'])->get()
             ->groupBy(fn (JobTask $assignment) => $this->key($assignment->job->job_number, $assignment->task->name, $assignment->label));
         $known = HistoricalTimeEntry::pluck('source_id')->flip();

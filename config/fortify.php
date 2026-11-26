@@ -16,6 +16,9 @@ return [
         'timeout' => 60000,
     ],
     'features' => [
+        Features::resetPasswords(),
+        Features::updateProfileInformation(),
+        Features::updatePasswords(),
         Features::twoFactorAuthentication(['confirm' => true, 'confirmPassword' => true]),
         Features::passkeys(['confirmPassword' => true]),
     ],

@@ -15,19 +15,6 @@ use Laravel\Fortify\TwoFactorAuthenticatable;
 
 class User extends Authenticatable implements PasskeyUser
 {
-    protected static function booted(): void
-    {
-        static::saved(function (User $user) {
-            if ($user->wasRecentlyCreated || $user->wasChanged(['role', 'base_pay_rate'])) {
-                // The existing single-organisation flows still use these account fields.
-                $user->memberships()->updateOrCreate(
-                    ['organisation_id' => Organisation::DEFAULT_ID],
-                    ['role' => $user->role ?? 'staff', 'base_pay_rate' => $user->base_pay_rate ?? 0, 'accepted_at' => now()],
-                );
-            }
-        });
-    }
-
     public function memberships(): HasMany
     {
         return $this->hasMany(OrganisationMembership::class);
@@ -36,7 +23,31 @@ class User extends Authenticatable implements PasskeyUser
     public function scopeInCurrentOrganisation(Builder $query): Builder
     {
         return $query->whereHas('memberships', fn ($membership) => $membership
+            ->active()->where('organisation_id', Organisation::currentId()));
+    }
+
+    /** Include suspended members, whose time, leave and pay history still needs handling. */
+    public function scopeEverInCurrentOrganisation(Builder $query): Builder
+    {
+        return $query->whereHas('memberships', fn ($membership) => $membership
             ->accepted()->where('organisation_id', Organisation::currentId()));
+    }
+
+    public function joinOrganisation(int $organisationId, string $role, string|int|float $basePayRate = 0): OrganisationMembership
+    {
+        return $this->memberships()->create([
+            'organisation_id' => $organisationId, 'role' => $role, 'base_pay_rate' => $basePayRate, 'accepted_at' => now(),
+        ]);
+    }
+
+    /**
+     * Whether this reviewer may approve their own submission. That is allowed only when
+     * nobody else in the organisation holds a reviewing role, so small teams are not blocked.
+     */
+    public function maySelfReview(array $roles = ['admin', 'manager']): bool
+    {
+        return ! OrganisationMembership::active()->where('organisation_id', Organisation::currentId())
+            ->whereIn('role', $roles)->where('user_id', '!=', $this->id)->exists();
     }
 
     public function organisationRole(): ?string

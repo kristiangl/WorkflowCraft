@@ -25,7 +25,7 @@
             @foreach($memberships as $membership)
                 @php($person = $membership->user)
                 <details class="task-entry">
-                    <summary><strong>{{ $membership->accepted_at ? $person->name : $person->email }}</strong> <span class="badge neutral">{{ $membership->accepted_at ? ucfirst($membership->role) : 'Invited' }}</span></summary>
+                    <summary><strong>{{ $membership->accepted_at ? $person->name : $person->email }}</strong> <span class="badge neutral">{{ $membership->accepted_at ? ucfirst($membership->role) : 'Invited' }}</span>@if($membership->suspended_at) <span class="badge neutral">Suspended</span>@endif</summary>
                     <p>{{ $person->email }}</p>
                     @if($membership->accepted_at)
                     <form class="form-stack" method="post" action="{{ route('setup.pay-rate', $person) }}">
@@ -33,6 +33,20 @@
                         <label>Base pay rate (AUD/hr) <input name="base_pay_rate" type="number" min="0" max="99999999.99" step="0.01" value="{{ $membership->base_pay_rate }}" required></label>
                         <div><button class="button subdued">Save rate</button></div>
                     </form>
+                    @endif
+                    @if($membership->user_id !== auth()->id())
+                        <form class="form-stack" method="post" action="{{ route('setup.member-role', $membership) }}">
+                            @csrf @method('PUT')
+                            <label>Role <select name="role">@foreach(\App\Models\OrganisationMembership::ROLES as $role)<option value="{{ $role }}" @selected($membership->role === $role)>{{ ucfirst($role) }}</option>@endforeach</select></label>
+                            <div><button class="button subdued">Save role</button></div>
+                        </form>
+                        @if(! $membership->accepted_at)
+                            <form method="post" action="{{ route('setup.member-cancel', $membership) }}">@csrf @method('DELETE')<button class="button subdued">Cancel invitation</button></form>
+                        @elseif($membership->suspended_at)
+                            <form method="post" action="{{ route('setup.member-reactivate', $membership) }}">@csrf<button class="button subdued">Restore access</button></form>
+                        @else
+                            <form method="post" action="{{ route('setup.member-suspend', $membership) }}">@csrf<button class="button subdued">Suspend access</button></form>
+                        @endif
                     @endif
                 </details>
             @endforeach

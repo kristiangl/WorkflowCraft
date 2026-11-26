@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Invoice;
+use App\Models\Organisation;
 use App\Models\JobExpense;
 use App\Models\TimesheetEntry;
 use App\Models\WorkJob;
@@ -28,7 +29,7 @@ class InvoiceController extends Controller
     {
         $this->authorizeBilling($request);
         $data = $request->validate(['cutoff' => 'nullable|date_format:Y-m-d']);
-        $cutoff = $data['cutoff'] ?? now('Australia/Perth')->toDateString();
+        $cutoff = $data['cutoff'] ?? now(Organisation::timezone())->toDateString();
         $counts = $job->billing_type === 'fixed_fee' ? null : array_map(fn ($query) => $query->count(), $billing->eligible($job, $cutoff));
 
         return view('invoices.create', compact('job', 'cutoff', 'counts'));
@@ -95,11 +96,18 @@ class InvoiceController extends Controller
             $rows[] = [ucfirst($label), $money($amount), ''];
         }
 
-        return $export->download($format, $invoice->number(), 'Invoice summary '.$invoice->number(),
-            ['Description', 'Amount (AUD)', 'GST rate'], $rows, [
-                'From '.$invoice->organisation_name, 'To '.$invoice->client_name,
-                'Issued '.$invoice->invoice_date->toDateString().' · Due '.$invoice->due_date->toDateString().' · '.ucfirst($invoice->status),
-            ], 'invoice');
+        $details = array_values(array_filter([
+            $invoice->organisation_name,
+            $invoice->organisation_abn ? 'ABN '.substr($invoice->organisation_abn, 0, 2).' '.trim(chunk_split(substr($invoice->organisation_abn, 2), 3, ' ')) : null,
+            $invoice->organisation_address,
+            'Bill to '.$invoice->client_name,
+            'Invoice number '.$invoice->number(),
+            'Issued '.$invoice->invoice_date->toDateString().' · Due '.$invoice->due_date->toDateString().' · '.ucfirst($invoice->status),
+            $invoice->totals()['gst'] > 0 ? 'Total price includes GST of $'.$money($invoice->totals()['gst']).'.' : null,
+        ]));
+
+        return $export->download($format, $invoice->number(), $invoice->title().' '.$invoice->number(),
+            ['Description', 'Amount ex GST (AUD)', 'GST rate'], $rows, $details, 'invoice');
     }
 
     public function tax(Request $request, Invoice $invoice)
@@ -124,8 +132,12 @@ class InvoiceController extends Controller
             $changes = match ([$locked->status, $data['decision']]) {
                 ['draft', 'approved'] => ['approved_by' => $request->user()->id, 'approved_at' => now()],
                 ['approved', 'paid'] => ['paid_at' => now()],
-                ['draft', 'void'] => ['voided_at' => now()],
-                default => abort(409, 'That invoice transition is unavailable.'),
+                // Undo a payment recorded in error.
+                ['paid', 'approved'] => ['paid_at' => null],
+                // An issued invoice keeps its number when voided; its time and expenses return to unbilled.
+                ['draft', 'void'], ['approved', 'void'] => ['voided_at' => now()],
+                default => abort(409, $locked->status === 'paid' && $data['decision'] === 'void'
+                    ? 'Mark the invoice unpaid before voiding it.' : 'That invoice transition is unavailable.'),
             };
             $locked->update($changes + ['status' => $data['decision']]);
 

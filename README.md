@@ -3,12 +3,12 @@
 WorkflowCraft is a self-hosted, open-source operations workspace for service businesses.
 
 - Track jobs, task budgets and dated status notes on the dashboard and office wallboard.
-- Log weekly time, apply pay and billing multipliers, and submit timesheets and expenses for review.
-- Bill approved time and expenses through a cutoff date, sweep outstanding entries at month end, or create fixed-fee milestone invoices. Drafts reserve source entries and support GST settings per line.
+- Log weekly time and submit timesheets and expenses for review. Reviewers set pay multipliers and leave-accrual flags, and can reopen approved weeks that are not invoiced or in a locked payroll period. Reviewers cannot approve their own time, expenses or leave while another reviewer exists.
+- Bill approved time and expenses through a cutoff date, sweep outstanding entries at month end, or create fixed-fee milestone invoices. Drafts reserve source entries and support GST settings per line. Each organisation numbers its invoices in its own sequence. Approved invoices can be voided, which returns their entries to unbilled, and a payment recorded in error can be undone. Exports that include GST are titled “Tax invoice” and show the organisation’s ABN and address.
 - Set each staff member's yearly leave entitlement and ordinary-hours basis. Payroll locking records pro-rata accrual, approved leave usage and snapshotted gross amounts. Payroll summaries cover gross amounts and leave balances. Tax withholding, superannuation and Single Touch Payroll are outside the current payroll workflow.
 - Build organisation-scoped reports from jobs, timesheets, expenses and invoices. Choose columns, dates, status and grouping, then export as CSV, Word or PDF.
 - Brand Word and PDF exports per organisation with invoice, report and payroll title, footer and accent settings.
-- Create an organisation on first launch, invite team members, link existing accounts and switch organisations. Accounts support authenticator-app verification and passkeys over HTTPS.
+- Create an organisation on first launch, invite team members, link existing accounts and switch organisations. Administrators change member roles and suspend or restore access. Accounts support email password resets, profile and password changes, authenticator-app verification and passkeys over HTTPS.
 - Preview a WorkflowMax export and import supported core records and matched historical timesheets.
 
 ## Screenshots
@@ -44,6 +44,7 @@ Requires PHP 8.2+ with mbstring, Composer, and PDO SQLite or MySQL. Composer che
 3. Run `php artisan key:generate` and `php artisan migrate`.
 4. Complete the first-launch wizard in the browser after starting the server. Alternatively, seed sample jobs locally with php artisan db:seed --class=DemoSeeder and sign in with demo@workflowcraft.test and workflowcraft-local.
 5. Run `php artisan serve` and open [the local app](http://127.0.0.1:8000).
+6. Run the test suite with `php artisan test`. GitHub Actions runs it on every push to `main`, every pull request and before each release is published.
 
 ## Install from a release ZIP
 
@@ -52,7 +53,7 @@ Use a dedicated domain or subdomain on an Apache/PHP host with PHP 8.2+, ZIP, mb
 1. In [GitHub Releases](https://github.com/kristiangl/WorkflowCraft/releases), download **workflowcraft-install.zip** from a published release. Choose the named asset rather than GitHub’s automatically generated source ZIP.
 2. Upload the ZIP with your host’s file manager. Extract its contents directly into the empty document root for the domain. Enable hidden-file display and check that `.htaccess` was extracted beside `index.php`. Remove the outer ZIP after extraction.
 3. Open the domain. Enter its HTTPS origin, such as `https://work.example.com`. The installer prepares the application, generates its key and creates a SQLite database in a private directory outside the web root.
-4. Complete the organisation wizard to create the first administrator. Complete these steps before making the fresh site publicly reachable.
+4. Complete the organisation wizard to create the first administrator. The wizard asks for a setup code from `storage/app/private/setup-code.txt` inside the private application directory, which you can open with the host’s file manager once hidden files are shown. The code stops a stranger who finds the fresh site first from claiming it.
 
 On a typical cPanel account the private directory is a hidden `.workflowcraft-…` directory in the account home. A hosting administrator can set `WORKFLOWCRAFT_PRIVATE_PATH` to a dedicated path outside every domain’s document root. Keep it stable after installation. If the host restricts PHP to the document root, request a private writable path or use the manual installation with a `public/` document root.
 
@@ -104,7 +105,13 @@ A failed backup aborts the update before application files are changed. If an up
 
 A fresh installation opens the setup wizard. The first step creates the organisation and signs in its first administrator. The next step lets the administrator add staff and managers, then continue to the optional WorkflowMax import. Existing installations keep their accounts and can name the organisation from **Organisation** in the sidebar. Administrators can create additional organisations under Switch organisation and invite existing accounts by email.
 
-Complete first-launch setup before making a fresh installation publicly reachable. The browser setup route closes once an account exists. After setup, open **Account security** to enrol an authenticator app or register a passkey.
+Outside the `local` environment the first step asks for a one-time setup code. WorkflowCraft writes it to `storage/app/private/setup-code.txt` in the application directory when the setup page first opens, and deletes it once the administrator exists. The browser setup route closes once an account exists. After setup, open **Account security** to update the profile or password, enrol an authenticator app or register a passkey.
+
+Set the organisation’s ABN, business address and timezone under **Document templates**. The timezone decides “today” for timesheets, expenses, invoices and payroll.
+
+Password reset emails need working mail settings (`MAIL_MAILER`, `MAIL_HOST` and related values) in `.env`. Without them, the host operator can set a password over SSH with `php artisan workflow:password person@example.com`.
+
+On the team page administrators change roles, suspend or restore a member’s access and cancel pending invitations. Suspending keeps the person’s time, leave and pay history. Administrators cannot change their own access, so another administrator has to do it.
 
 The administrator can select a WorkflowMax by BlueRock organisation-export ZIP and preview it before importing. The current mapping uses `clients.csv`, `jobs.csv`, `job_statuses.csv`, `tasks.csv`, and `job_tasks.csv`. It imports names, job numbers and state, catalogue charge-out rates, and job task labels, estimates, overrides, billability and completion. Import is one-time and requires an empty client, job and task catalogue. ZIPs are parsed from temporary uploads and are never extracted into the application directories.
 

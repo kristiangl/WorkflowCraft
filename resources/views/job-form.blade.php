@@ -20,7 +20,7 @@
             <label>Budget amount (AUD) <input name="budget_amount" type="number" step="0.01" min="0" value="{{ old('budget_amount', $job->budget_amount) }}"></label>
             <label>Budget hours <input name="budget_hours" type="number" step="0.01" min="0" value="{{ old('budget_hours', $job->budget_hours) }}"></label>
             <label>Starting hours <input name="hours_used" type="number" step="0.01" min="0" required value="{{ old('hours_used', $job->hours_used ?? 0) }}"><small>Include only hours before the date below when counting approved timesheets.</small></label>
-            <label>Count approved timesheets from <input name="timesheet_budget_from" type="date" value="{{ old('timesheet_budget_from', $job->exists ? $job->timesheet_budget_from : now('Australia/Perth')->toDateString()) }}"><small>Leave blank to use starting hours only.</small></label>
+            <label>Count approved timesheets from <input name="timesheet_budget_from" type="date" value="{{ old('timesheet_budget_from', $job->exists ? $job->timesheet_budget_from : now(\App\Models\Organisation::timezone())->toDateString()) }}"><small>Leave blank to use starting hours only.</small></label>
         </div>
         <input type="hidden" name="show_on_dashboard" value="0">
         <label class="check"><input type="checkbox" name="show_on_dashboard" value="1" @checked(old('show_on_dashboard', $job->show_on_dashboard ?? true))> Show on overview and office wallboard</label>

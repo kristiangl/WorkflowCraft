@@ -31,7 +31,7 @@
         <h2>Status history</h2>
         @forelse($updates as $update)
             <article class="history-entry">
-                <div><strong>{{ $update->author->name }}</strong> <time datetime="{{ $update->created_at->toIso8601String() }}">{{ $update->created_at->timezone('Australia/Perth')->format('j M Y · g:i a') }}</time></div>
+                <div><strong>{{ $update->author->name }}</strong> <time datetime="{{ $update->created_at->toIso8601String() }}">{{ $update->created_at->timezone(\App\Models\Organisation::timezone())->format('j M Y · g:i a') }}</time></div>
                 @if($update->status_label)<span class="badge {{ $statuses[$update->status_label] ?? 'neutral' }}"><i></i>{{ $update->status_label }}</span>@endif
                 <p>{{ $update->note }}</p>
             </article>

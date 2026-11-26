@@ -2,16 +2,21 @@
 
 namespace App\Providers;
 
+use App\Actions\Fortify\ResetUserPassword;
+use App\Actions\Fortify\UpdateUserPassword;
+use App\Actions\Fortify\UpdateUserProfileInformation;
 use App\Http\Middleware\SelectOrganisation;
 use App\Models\User;
 use Illuminate\Auth\EloquentUserProvider;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Password;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Support\Str;
+use Laravel\Fortify\Contracts\FailedPasswordResetLinkRequestResponse;
 use Laravel\Fortify\Fortify;
 use Laravel\Passkeys\Passkeys;
 use Livewire\Livewire;
@@ -23,7 +28,14 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        //
+        // Answer every reset request the same way so the form does not reveal which emails have accounts.
+        $this->app->bind(FailedPasswordResetLinkRequestResponse::class, fn () => new class implements FailedPasswordResetLinkRequestResponse
+        {
+            public function toResponse($request)
+            {
+                return back()->with('status', trans(Password::RESET_LINK_SENT));
+            }
+        });
     }
 
     /**
@@ -38,6 +50,11 @@ class AppServiceProvider extends ServiceProvider
         Fortify::loginView(fn () => User::exists() ? view('login') : redirect()->route('setup.start'));
         Fortify::twoFactorChallengeView(fn () => view('security.challenge'));
         Fortify::confirmPasswordView(fn () => view('security.confirm'));
+        Fortify::requestPasswordResetLinkView(fn () => view('security.forgot-password'));
+        Fortify::resetPasswordView(fn (Request $request) => view('security.reset-password', ['request' => $request]));
+        Fortify::resetUserPasswordsUsing(ResetUserPassword::class);
+        Fortify::updateUserPasswordsUsing(UpdateUserPassword::class);
+        Fortify::updateUserProfileInformationUsing(UpdateUserProfileInformation::class);
 
         RateLimiter::for('login', fn (Request $request) => [
             Limit::perMinute(30)->by($request->ip()),

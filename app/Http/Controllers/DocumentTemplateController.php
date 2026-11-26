@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\DocumentTemplate;
+use App\Models\Organisation;
 use Illuminate\Http\Request;
 
 class DocumentTemplateController extends Controller
@@ -14,6 +15,7 @@ class DocumentTemplateController extends Controller
         return view('templates.index', [
             'templates' => DocumentTemplate::all()->keyBy('kind'),
             'kinds' => DocumentTemplate::KINDS,
+            'organisation' => Organisation::current(),
         ]);
     }
 

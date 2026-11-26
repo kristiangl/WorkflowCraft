@@ -6,16 +6,19 @@
 <div class="page-heading">
     <div><h1>{{ $invoice->number() }}</h1><p>{{ $invoice->client_name }} · {{ $invoice->job->job_number }} · <span class="badge neutral">{{ ucfirst($invoice->status) }}</span></p></div>
     <div class="actions">
-        <a class="button subdued" href="{{ route('invoices.export', [$invoice, 'pdf']) }}">Summary PDF</a>
-        <a class="button subdued" href="{{ route('invoices.export', [$invoice, 'docx']) }}">Summary Word</a>
-        @if(in_array($invoice->status, ['draft', 'approved']))
+        <a class="button subdued" href="{{ route('invoices.export', [$invoice, 'pdf']) }}">{{ $invoice->title() }} PDF</a>
+        <a class="button subdued" href="{{ route('invoices.export', [$invoice, 'docx']) }}">{{ $invoice->title() }} Word</a>
+        @if(in_array($invoice->status, ['draft', 'approved', 'paid']))
             <form method="post" action="{{ route('invoices.transition', $invoice) }}" class="actions">
                 @csrf
                 @if($invoice->status === 'draft')
                     <button class="button primary" name="decision" value="approved">Approve invoice</button>
                     <button class="button subdued" name="decision" value="void">Void draft</button>
-                @else
+                @elseif($invoice->status === 'approved')
                     <button class="button primary" name="decision" value="paid">Mark paid</button>
+                    <button class="button subdued" name="decision" value="void" onclick="return confirm('Void this invoice? Its time and expenses return to unbilled and the number is not reused.')">Void invoice</button>
+                @else
+                    <button class="button subdued" name="decision" value="approved">Mark unpaid</button>
                 @endif
             </form>
         @endif

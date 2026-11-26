@@ -19,7 +19,9 @@
                 @if($expense->supplier)<p>{{ $expense->supplier }}</p>@endif
                 @if($expense->review_note)<p class="latest-note">{{ $expense->review_note }}</p>@endif
                 @if($expense->receipt_path)<a class="text-link" href="{{ route('jobs.expenses.receipt', [$job, $expense]) }}">Download receipt</a>@endif
-                @if($manager && $expense->status === 'submitted')
+                @if($manager && $expense->status === 'submitted' && $expense->user_id === auth()->id() && ! auth()->user()->maySelfReview())
+                    <p class="muted">Another manager or administrator needs to review your own expense.</p>
+                @elseif($manager && $expense->status === 'submitted')
                     <form class="form-stack" method="post" action="{{ route('jobs.expenses.review', [$job, $expense]) }}">
                         @csrf
                         <label>Review note <textarea name="review_note" rows="2" maxlength="2000" placeholder="Required when returning an expense"></textarea></label>

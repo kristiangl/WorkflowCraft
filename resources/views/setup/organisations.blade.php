@@ -19,6 +19,8 @@
                         <form method="post" action="{{ route('organisations.accept', $membership) }}">
                             @csrf<button class="button primary">Accept invitation</button>
                         </form>
+                    @elseif($membership->suspended_at)
+                        <span class="badge neutral">Access suspended</span>
                     @elseif($membership->organisation_id === \App\Models\Organisation::currentId())
                         <span class="badge green">Current workspace</span>
                     @else

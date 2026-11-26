@@ -22,7 +22,7 @@
         @if($jobs->isNotEmpty())
             <form class="form-stack" method="post" action="{{ route('invoices.batch') }}">
                 @csrf
-                <label>Billing month <input name="month" type="month" value="{{ old('month', now('Australia/Perth')->format('Y-m')) }}" required></label>
+                <label>Billing month <input name="month" type="month" value="{{ old('month', now(\App\Models\Organisation::timezone())->format('Y-m')) }}" required></label>
                 <fieldset class="invoice-options">
                     <legend>Time and materials jobs</legend>
                     @foreach($jobs as $job)

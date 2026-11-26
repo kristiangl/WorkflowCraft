@@ -27,6 +27,7 @@ Route::middleware(['auth', SelectOrganisation::class])->group(function () {
     })->middleware('password.confirm')->name('account.security');
     Route::get('/organisations', [OrganisationController::class, 'index'])->name('organisations.index');
     Route::post('/organisations', [OrganisationController::class, 'create'])->name('organisations.create');
+    Route::put('/organisation/details', [OrganisationController::class, 'details'])->name('organisations.details');
     Route::post('/organisations/{organisation}/switch', [OrganisationController::class, 'switch'])->name('organisations.switch');
     Route::post('/organisations/memberships/{membership}/accept', [OrganisationController::class, 'accept'])->name('organisations.accept');
     Route::get('/', [JobController::class, 'dashboard'])->name('dashboard');
@@ -71,6 +72,7 @@ Route::middleware(['auth', SelectOrganisation::class])->group(function () {
         Route::get('/review', 'queue')->name('queue');
         Route::get('/review/{sheet}', 'review')->name('review');
         Route::post('/review/{sheet}', 'decide')->name('decide');
+        Route::put('/review/{sheet}/entries/{entry}', 'adjust')->name('adjust');
         Route::post('/entries', 'save')->name('store');
         Route::put('/entries/{entry}', 'save')->name('update');
         Route::delete('/entries/{entry}', 'delete')->name('delete');
@@ -99,6 +101,10 @@ Route::middleware(['auth', SelectOrganisation::class])->group(function () {
         Route::post('/users', 'addUser')->name('users');
         Route::post('/users/link', 'inviteExisting')->name('invite-existing');
         Route::put('/users/{user}/pay-rate', 'payRate')->name('pay-rate');
+        Route::put('/members/{membership}/role', 'memberRole')->name('member-role');
+        Route::post('/members/{membership}/suspend', 'suspendMember')->name('member-suspend');
+        Route::post('/members/{membership}/reactivate', 'reactivateMember')->name('member-reactivate');
+        Route::delete('/members/{membership}', 'cancelInvitation')->name('member-cancel');
         Route::get('/import', 'importPage')->name('import-page');
         Route::post('/import/preview', 'preview')->middleware('throttle:10,1')->name('preview');
         Route::post('/import', 'import')->middleware('throttle:5,1')->name('import');

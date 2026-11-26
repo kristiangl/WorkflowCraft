@@ -3,6 +3,20 @@
 @section('mode', 'app-shell')
 @section('content')
 <div class="page-heading"><div><h1>Document templates</h1><p>Brand the Word and PDF exports for this organisation.</p></div></div>
+<section class="panel padded form-panel payroll-entitlements">
+    <h2>Organisation details</h2>
+    <form class="form-stack" method="post" action="{{ route('organisations.details') }}">
+        @csrf
+        @method('put')
+        <div class="form-grid">
+            <label>ABN <input name="abn" value="{{ old('abn', $organisation->abn) }}" inputmode="numeric" maxlength="20" placeholder="11 digits"></label>
+            <label>Timezone <select name="timezone">@foreach(timezone_identifiers_list() as $zone)<option value="{{ $zone }}" @selected(old('timezone', $organisation->timezone) === $zone)>{{ $zone }}</option>@endforeach</select></label>
+        </div>
+        <label>Business address <textarea name="address" rows="3" maxlength="500">{{ old('address', $organisation->address) }}</textarea></label>
+        <p class="muted">Invoices show the ABN and address and are titled “Tax invoice” when they include GST. The timezone sets “today” for timesheets, expenses, invoices and payroll.</p>
+        <div><button class="button primary">Save organisation details</button></div>
+    </form>
+</section>
 @foreach($kinds as $kind => $label)
     @php($template = $templates->get($kind))
     <section class="panel padded form-panel payroll-entitlements">
