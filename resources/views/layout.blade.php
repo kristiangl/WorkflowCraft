@@ -27,6 +27,9 @@
                     <a @class(['current' => request()->routeIs('reports.*')]) href="{{ route('reports.index') }}"><span aria-hidden="true">▦</span> Reports</a>
                     <a @class(['current' => request()->routeIs('payroll.*')]) href="{{ route('payroll.index') }}"><span aria-hidden="true">▤</span> Payroll</a>
                     <a @class(['current' => request()->routeIs('setup.*')]) href="{{ route('setup.team') }}"><span aria-hidden="true">⚙</span> Organisation</a>
+                    @if(\App\Models\Organisation::currentId() === \App\Models\Organisation::DEFAULT_ID)
+                        <a @class(['current' => request()->routeIs('updates.*')]) href="{{ route('updates.index') }}"><span aria-hidden="true">↻</span> Updates</a>
+                    @endif
                 @endif
                 <a @class(['current' => request()->routeIs('organisations.*')]) href="{{ route('organisations.index') }}"><span aria-hidden="true">⇄</span> Switch organisation</a>
                 <a href="{{ route('account.security') }}"><span aria-hidden="true">◇</span> Account security</a>

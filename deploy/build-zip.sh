@@ -22,6 +22,8 @@ if [[ ! -f "$source/vendor/autoload.php" ]]; then
     exit 1
 fi
 cp -a "$source/vendor" "$work/app/vendor"
+# Source-installed packages carry their Git history, which installations never need.
+find "$work/app/vendor" -name .git -prune -exec rm -rf {} +
 printf '%s\n' "$tag" > "$work/app/.workflowcraft-version"
 
 (cd "$work/app" && zip -q -r "$output/workflowcraft-app.zip" .)

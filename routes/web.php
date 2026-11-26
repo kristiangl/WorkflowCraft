@@ -10,6 +10,7 @@ use App\Http\Controllers\ReportController;
 use App\Http\Middleware\SelectOrganisation;
 use App\Http\Controllers\TaskController;
 use App\Http\Controllers\TimesheetController;
+use App\Http\Controllers\UpdateController;
 use App\Http\Controllers\SetupController;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
@@ -93,6 +94,15 @@ Route::middleware(['auth', SelectOrganisation::class])->group(function () {
         Route::post('/{period}/lock', 'lock')->name('lock');
         Route::post('/staff/{user}/entitlement', 'entitlement')->name('entitlement');
         Route::post('/staff/{user}/adjust', 'adjust')->name('adjust');
+    });
+
+    Route::prefix('updates')->name('updates.')->controller(UpdateController::class)->middleware('password.confirm')->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::post('/check', 'check')->middleware('throttle:6,1')->name('check');
+        Route::post('/download', 'download')->middleware('throttle:6,1')->name('download');
+        Route::post('/extract', 'extract')->name('extract');
+        Route::post('/install', 'install')->name('install');
+        Route::post('/cancel', 'cancel')->name('cancel');
     });
 
     Route::prefix('setup')->name('setup.')->controller(SetupController::class)->group(function () {

@@ -65,9 +65,32 @@ Use the host’s Terminal or SSH from the private application directory:
 bash deploy/update-zip.sh v0.3.1
 ```
 
-Choose a newer published version. The command downloads the prebuilt payload, checks its SHA-256 receipt and version, then runs the backup-first updater. The host needs Bash, PHP CLI, rsync, tar, unzip, flock and a downloader. For a private source repository, authenticate GitHub CLI with read access and set `WORKFLOWCRAFT_PRIVATE_RELEASES=1`. For public releases the downloader is curl.
+Choose a newer published version. The command downloads the prebuilt payload, checks its SHA-256 receipt, signature and version, then runs the backup-first updater. The host needs Bash, PHP CLI, rsync, tar, unzip, flock and a downloader. For a private source repository, authenticate GitHub CLI with read access and set `WORKFLOWCRAFT_PRIVATE_RELEASES=1`. For public releases the downloader is curl.
 
 The script updates the private application. The entry point and Apache rules in the public root are stable. If a release explicitly changes those files, refresh them from its installer ZIP after the private update succeeds.
+
+### Update from inside WorkflowCraft
+
+Administrators of the installation’s first organisation can open **Updates** in the sidebar. The page shows the installed version and the latest GitHub release with its notes, and installs it with one button. The browser does the work in short steps, so hosts with tight PHP time limits still work:
+
+1. Download the release and check its SHA-256 checksum and its Ed25519 signature against the keys built into the installed version.
+2. Extract the files into a staging folder beside the private application directory.
+3. Enter maintenance mode, snapshot the SQLite database, move `.env`, `storage/` and the database into the new release and swap the folders.
+4. The first request served by the new version runs the database migrations and leaves maintenance mode. If a migration fails, the previous version and database snapshot are restored automatically and the page explains what happened.
+
+Each update keeps the previous application folder and database snapshot under `workflowcraft-backups` beside the application directory, or `WORKFLOWCRAFT_BACKUP_PATH`. Delete old backups when you no longer need them. In-app updates need PHP sodium and ZIP, a SQLite database, and write access to the application directory and its parent. MySQL, MariaDB and Git-checkout installations keep using the command-line updaters. An installation reaches the in-app updater by updating to the first release that includes it from the command line once.
+
+If the site stays unavailable after an update, open the newest backup folder in the host’s file manager. Rename the live application directory out of the way, move the backup’s `application` folder into its place and copy the backup’s `database.sqlite` over `database/database.sqlite`.
+
+### Release signing
+
+Releases are signed in GitHub Actions. Both the in-app updater and `deploy/update-zip.sh` refuse a release whose signature does not match a key trusted by the installed version. To set signing up, or to rotate the key:
+
+1. On a trusted machine with PHP, run `php deploy/generate-signing-key.php`.
+2. Add the secret key as the repository’s Actions secret `WORKFLOWCRAFT_SIGNING_KEY`. Never commit it.
+3. Add the public key to `public_keys` in `config/updates.php` and commit it. During a rotation, keep the old public key listed for at least one release so installations can still verify the update that brings the new key.
+
+The release workflow fails without the secret, or when the secret does not match a committed public key.
 
 ## Alternative deployment with cPanel Git Version Control
 

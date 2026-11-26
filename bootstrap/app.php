@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Middleware\CompletePendingUpdate;
 use App\Http\Middleware\SelectOrganisation;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
@@ -13,6 +14,7 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
+        $middleware->prepend(CompletePendingUpdate::class);
         $middleware->prependToPriorityList(SubstituteBindings::class, SelectOrganisation::class);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
