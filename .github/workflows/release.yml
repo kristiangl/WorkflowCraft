@@ -3,6 +3,16 @@ name: Publish installation ZIP
 on:
   push:
     tags: ['v*.*.*']
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version to release, such as v0.4.0. The tag is created on main once every check passes.'
+        required: true
+        type: string
+
+concurrency:
+  group: release
+  cancel-in-progress: false
 
 permissions:
   contents: write
@@ -10,8 +20,29 @@ permissions:
 jobs:
   publish:
     runs-on: ubuntu-latest
+    env:
+      VERSION: ${{ github.event_name == 'workflow_dispatch' && inputs.version || github.ref_name }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Check the version
+        run: |
+          if [[ ! "$VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Use a version such as v0.4.0."; exit 1
+          fi
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+            if [[ "$GITHUB_REF" != refs/heads/main ]]; then
+              echo "::error::Run the release from the main branch."; exit 1
+            fi
+            if git rev-parse -q --verify "refs/tags/$VERSION" > /dev/null; then
+              echo "::error::$VERSION already exists. Choose a newer version."; exit 1
+            fi
+            latest="$(git tag --list 'v*.*.*' --sort=-v:refname | head -n 1)"
+            if [[ -n "$latest" && "$(printf '%s\n%s\n' "$latest" "$VERSION" | sort -V | tail -n 1)" != "$VERSION" ]]; then
+              echo "::error::$VERSION is not newer than $latest."; exit 1
+            fi
+          fi
       - uses: shivammathur/setup-php@v2
         with:
           php-version: '8.2'
@@ -24,11 +55,11 @@ jobs:
       - name: Install locked production dependencies
         run: composer install --no-dev --no-interaction --prefer-dist --optimize-autoloader
       - name: Build release ZIPs
-        run: bash deploy/build-zip.sh "$GITHUB_REF_NAME" "$RUNNER_TEMP/workflowcraft-release"
+        run: bash deploy/build-zip.sh "$VERSION" "$RUNNER_TEMP/workflowcraft-release"
       - name: Sign the application ZIP
         env:
           WORKFLOWCRAFT_SIGNING_KEY: ${{ secrets.WORKFLOWCRAFT_SIGNING_KEY }}
-        run: php deploy/sign-release.php "$GITHUB_REF_NAME" "$RUNNER_TEMP/workflowcraft-release/workflowcraft-app.zip"
+        run: php deploy/sign-release.php "$VERSION" "$RUNNER_TEMP/workflowcraft-release/workflowcraft-app.zip"
       - name: Smoke-test the install ZIP
         run: |
           fixture="$RUNNER_TEMP/workflowcraft-install-test"
@@ -47,12 +78,20 @@ jobs:
           curl -fsS "$origin/workflow.css" | grep -q -- '--brand-navy'
           test "$(curl -s -o /dev/null -w '%{http_code}' "$origin/.env")" = 404
           test -f "$fixture/private/database/database.sqlite"
+          test -s "$fixture/private/storage/app/private/setup-code.txt"
+      - name: Create the release tag
+        if: github.event_name == 'workflow_dispatch'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git tag -a "$VERSION" -m "WorkflowCraft $VERSION" "$GITHUB_SHA"
+          git push origin "refs/tags/$VERSION"
       - name: Publish GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" \
-            --verify-tag --title "WorkflowCraft $GITHUB_REF_NAME" --generate-notes \
+          gh release create "$VERSION" \
+            --verify-tag --title "WorkflowCraft $VERSION" --generate-notes \
             "$RUNNER_TEMP/workflowcraft-release/workflowcraft-install.zip" \
             "$RUNNER_TEMP/workflowcraft-release/workflowcraft-app.zip" \
             "$RUNNER_TEMP/workflowcraft-release/workflowcraft-app.zip.sha256" \

@@ -92,6 +92,8 @@ Releases are signed in GitHub Actions. Both the in-app updater and `deploy/updat
 
 The release workflow fails without the secret, or when the secret does not match a committed public key.
 
+To publish a release, open the repository’s **Actions** tab, choose **Publish installation ZIP**, select **Run workflow** on `main` and enter the new version, such as `v0.4.0`. The workflow runs the tests, builds and signs the ZIPs, smoke-tests the installer, then creates the tag and publishes the release. Pushing a version tag from Git still works too.
+
 ## Alternative deployment with cPanel Git Version Control
 
 Use cPanel Git Version Control to check out the repository. The deployment script expects Composer, rsync, and a compatible PHP CLI. Its default application directory is `~/workflowcraft`. You can configure the paths with `WORKFLOWCRAFT_DEPLOY_PATH`, `WORKFLOWCRAFT_PHP_BIN`, and `WORKFLOWCRAFT_COMPOSER_BIN` in the deployment process environment.
