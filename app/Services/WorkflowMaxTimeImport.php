@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\ExternalReference;
 use App\Models\HistoricalTimeEntry;
 use App\Models\JobTask;
 use App\Models\Organisation;
@@ -26,6 +27,9 @@ class WorkflowMaxTimeImport
     {
         [$tables] = $this->archive->readArchive($path, self::COLUMNS);
         $users = User::everInCurrentOrganisation()->get(['id', 'email'])->groupBy(fn (User $user) => mb_strtolower($user->email));
+        // Staff chosen on the full import page are reused here.
+        $chosen = ExternalReference::where('source', WorkflowMaxImport::SOURCE)->where('source_type', 'staff')
+            ->whereIn('model_id', User::everInCurrentOrganisation()->pluck('id'))->pluck('model_id', 'source_id');
         $assignments = JobTask::whereHas('job')->whereHas('task')->with(['job', 'task'])->get()
             ->groupBy(fn (JobTask $assignment) => $this->key($assignment->job->job_number, $assignment->task->name, $assignment->label));
         $known = HistoricalTimeEntry::pluck('source_id')->flip();
@@ -39,7 +43,9 @@ class WorkflowMaxTimeImport
             }
 
             $staff = $tables['staff'][$row['Staff']] ?? null;
-            $matches = $users->get(mb_strtolower($staff['Email'] ?? ''));
+            $matches = isset($chosen[$row['Staff']])
+                ? collect([(object) ['id' => $chosen[$row['Staff']]]])
+                : $users->get(mb_strtolower($staff['Email'] ?? ''));
             if ($matches?->count() !== 1) {
                 $counts['unmatched_staff']++;
                 continue;

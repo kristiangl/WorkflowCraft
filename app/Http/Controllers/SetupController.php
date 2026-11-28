@@ -158,7 +158,7 @@ class SetupController extends Controller
         $path = $this->uploadPath($request);
         [$tables, $unknown] = $this->readExport($import, $path);
         try {
-            $plan = $import->preview($tables, $request->user());
+            $plan = $import->preview($tables, $request->user(), $this->staffMapping($request));
         } catch (InvalidArgumentException $exception) {
             throw ValidationException::withMessages(['archive' => $exception->getMessage()]);
         }
@@ -178,7 +178,7 @@ class SetupController extends Controller
 
         [$tables] = $this->readExport($import, $path);
         try {
-            $result = $import->store($tables, $request->user());
+            $result = $import->store($tables, $request->user(), $this->staffMapping($request));
         } catch (InvalidArgumentException $exception) {
             throw ValidationException::withMessages(['archive' => $exception->getMessage()]);
         }
@@ -259,6 +259,14 @@ class SetupController extends Controller
         $request->session()->flash('notice', $counts['ready'].' historical entries imported. '.($counts['unmatched_staff'] + $counts['unmatched_task']).' unmatched entries skipped.');
 
         return response()->json(['redirect' => route('setup.time-import-page')]);
+    }
+
+    /** @return array<string, string> WorkflowMax staff ID → member ID, '' to skip */
+    private function staffMapping(Request $request): array
+    {
+        $data = $request->validate(['staff' => 'nullable|array|max:500', 'staff.*' => 'nullable|integer']);
+
+        return array_map(fn ($value) => (string) ($value ?? ''), $data['staff'] ?? []);
     }
 
     private function accountRules(): array

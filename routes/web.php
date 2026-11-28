@@ -113,8 +113,8 @@ Route::middleware(['auth', SelectOrganisation::class])->group(function () {
 
     Route::prefix('updates')->name('updates.')->controller(UpdateController::class)->middleware('password.confirm')->group(function () {
         Route::get('/', 'index')->name('index');
-        Route::post('/check', 'check')->middleware('throttle:6,1')->name('check');
-        Route::post('/download', 'download')->middleware('throttle:6,1')->name('download');
+        Route::post('/check', 'check')->middleware('throttle:update-check')->name('check');
+        Route::post('/download', 'download')->middleware('throttle:update-download')->name('download');
         Route::post('/extract', 'extract')->name('extract');
         Route::post('/install', 'install')->name('install');
         Route::post('/cancel', 'cancel')->name('cancel');
@@ -131,12 +131,12 @@ Route::middleware(['auth', SelectOrganisation::class])->group(function () {
         Route::post('/members/{membership}/reactivate', 'reactivateMember')->name('member-reactivate');
         Route::delete('/members/{membership}', 'cancelInvitation')->name('member-cancel');
         Route::get('/import', 'importPage')->name('import-page');
-        Route::post('/import/preview', 'preview')->middleware('throttle:10,1')->name('preview');
-        Route::post('/import', 'import')->middleware('throttle:5,1')->name('import');
+        Route::post('/import/preview', 'preview')->middleware('throttle:import-preview')->name('preview');
+        Route::post('/import', 'import')->middleware('throttle:import-run')->name('import');
         Route::post('/import/reset', 'reset')->middleware('password.confirm')->name('reset');
         Route::get('/import/time', 'timeImportPage')->name('time-import-page');
-        Route::post('/import/time/preview', 'timePreview')->middleware('throttle:10,1')->name('time-preview');
-        Route::post('/import/time', 'timeImport')->middleware('throttle:5,1')->name('time-import');
+        Route::post('/import/time/preview', 'timePreview')->middleware('throttle:import-preview')->name('time-preview');
+        Route::post('/import/time', 'timeImport')->middleware('throttle:import-run')->name('time-import');
     });
 
 });

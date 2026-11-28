@@ -83,6 +83,13 @@ class WorkflowMaxImport
 
     private array $staff = [];
 
+    /** @var array<string, int|null> WorkflowMax staff ID → chosen member ID, or null to skip */
+    private array $mapping = [];
+
+    private array $staffSummary = [];
+
+    private ?array $timesheetRows = null;
+
     private int $importer;
 
     /** @return array{0: array<string, array>, 1: int} the tables, and how many CSV files were not recognised */
@@ -166,23 +173,33 @@ class WorkflowMaxImport
     }
 
     /** Run the import and roll it back, returning exactly what an import would do. */
-    public function preview(array $tables, User $importer): array
+    /** @param array<string, int|string|null> $mapping WorkflowMax staff ID → member ID ('' skips that person) */
+    public function preview(array $tables, User $importer, array $mapping = []): array
     {
         DB::beginTransaction();
         try {
-            return $this->run($tables, $importer);
+            return $this->run($tables, $importer, $mapping);
         } finally {
             DB::rollBack();
         }
     }
 
-    public function store(array $tables, User $importer): array
+    public function store(array $tables, User $importer, array $mapping = []): array
     {
-        return DB::transaction(fn () => $this->run($tables, $importer));
+        return DB::transaction(fn () => $this->run($tables, $importer, $mapping));
     }
 
-    private function run(array $tables, User $importer): array
+    private function run(array $tables, User $importer, array $mapping = []): array
     {
+        $members = User::everInCurrentOrganisation()->pluck('id')->flip();
+        $this->mapping = [];
+        foreach ($mapping as $sourceId => $userId) {
+            if ($userId !== null && $userId !== '' && ! $members->has((int) $userId)) {
+                throw new InvalidArgumentException('Choose staff from this organisation’s members.');
+            }
+            $this->mapping[(string) $sourceId] = $userId === null || $userId === '' ? null : (int) $userId;
+        }
+        $this->staffSummary = [];
         $organisation = Organisation::whereKey(Organisation::currentId())->lockForUpdate()->firstOrFail();
         if ($organisation->name === null) {
             throw new InvalidArgumentException('Name the organisation before importing.');
@@ -195,6 +212,7 @@ class WorkflowMaxImport
             $this->refs[$ref->source_type][$ref->source_id] = $ref->model_id;
         }
 
+        $this->timesheetRows = $tables['job_timesheets'];
         $this->importStaff($tables['staff']);
         $fields = $this->importCustomFields($tables['custom_fields']);
         $clients = $this->importClients($tables['clients']);
@@ -214,20 +232,46 @@ class WorkflowMaxImport
         $organisation->workflowmax_imported_at ??= now();
         $organisation->save();
 
-        return ['counts' => $this->counts, 'warnings' => array_values(array_unique($this->warnings))];
+        return ['counts' => $this->counts, 'warnings' => array_values(array_unique($this->warnings)), 'staff' => $this->staffSummary,
+            'members' => User::everInCurrentOrganisation()->orderBy('name')->get(['id', 'name', 'email'])->map(fn (User $user) => ['id' => $user->id, 'label' => $user->name.' ('.$user->email.')'])->all()];
     }
 
     private function importStaff(array $rows): void
     {
-        $members = User::everInCurrentOrganisation()->get(['id', 'email', 'name'])->keyBy(fn (User $user) => mb_strtolower($user->email));
+        $members = User::everInCurrentOrganisation()->get(['id', 'email', 'name']);
+        $byEmail = $members->keyBy(fn (User $user) => mb_strtolower($user->email));
+        $byId = $members->keyBy('id');
+        $entries = [];
+        foreach ($this->timesheetRows ?? [] as $row) {
+            $entries[$row['Staff']] = ($entries[$row['Staff']] ?? 0) + 1;
+        }
         foreach ($rows as $id => $row) {
-            $user = $members->get(mb_strtolower($row['Email']));
+            $id = (string) $id;
             $name = trim(($row['First Name'] ?? '').' '.($row['Last Name'] ?? '')) ?: $row['Email'];
+            // A choice made on the import page wins, then a choice saved by an earlier import, then a matching email.
+            if (array_key_exists($id, $this->mapping)) {
+                $user = $this->mapping[$id] === null ? null : $byId->get($this->mapping[$id]);
+                $how = $user ? 'chosen' : 'skipped';
+            } elseif (isset($this->refs['staff'][$id]) && $byId->has($this->refs['staff'][$id])) {
+                $user = $byId->get($this->refs['staff'][$id]);
+                $how = 'saved';
+            } else {
+                $user = $byEmail->get(mb_strtolower($row['Email']));
+                $how = $user ? 'email' : 'unmatched';
+            }
+            $this->staffSummary[] = ['source_id' => $id, 'name' => $name, 'email' => $row['Email'], 'entries' => $entries[$id] ?? 0,
+                'user_id' => $user?->id, 'how' => $how];
             if (! $user) {
                 $this->count('staff', 'skipped');
-                $this->warnings[] = "{$name} ({$row['Email']}) is not a member of this organisation, so their time, team places and allocations are skipped. Add them on the team page and import again.";
+                if ($how === 'unmatched') {
+                    $this->warnings[] = "{$name} ({$row['Email']}) does not match a member. Choose who they are below, or add them on the team page; until then their time, team places and allocations are skipped.";
+                } elseif (isset($this->refs['staff'][$id])) {
+                    ExternalReference::where('source', self::SOURCE)->where('source_type', 'staff')->where('source_id', $id)->delete();
+                    unset($this->refs['staff'][$id]);
+                }
                 continue;
             }
+            $this->link('staff', $id, $user);
             $this->staff[$id] = ['id' => $user->id, 'name' => $name];
             $rate = $this->decimal($row['Base Rate'] ?? '');
             $membership = OrganisationMembership::where('organisation_id', Organisation::currentId())->where('user_id', $user->id)->first();

@@ -67,6 +67,10 @@ class AppServiceProvider extends ServiceProvider
         ]);
         RateLimiter::for('two-factor', fn (Request $request) => Limit::perMinute(5)
             ->by($request->session()->get('login.id').'|'.$request->ip()));
+        // Separate counters per action, so previews never use up the import's allowance.
+        foreach (['import-preview' => 30, 'import-run' => 10, 'update-check' => 12, 'update-download' => 6] as $name => $perMinute) {
+            RateLimiter::for($name, fn (Request $request) => Limit::perMinute($perMinute)->by($name.'|'.($request->user()?->id ?? $request->ip())));
+        }
         RateLimiter::for('passkeys', fn (Request $request) => Limit::perMinute(20)->by($request->ip()));
 
         Livewire::setUpdateRoute(fn ($handle) => Route::post('/livewire/update', $handle)

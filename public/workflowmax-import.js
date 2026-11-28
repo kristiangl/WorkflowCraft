@@ -26,6 +26,34 @@ fileInput.addEventListener('change', () => {
     importButton.hidden = true;
 });
 
+// Lets the admin say which member each WorkflowMax staff member is. The selects sit inside the form,
+// so every preview and the import send the current choices.
+function staffChooser(staff, members) {
+    const fieldset = document.createElement('fieldset');
+    fieldset.className = 'form-stack staff-map';
+    const legend = document.createElement('legend');
+    legend.textContent = 'WorkflowMax staff';
+    const help = document.createElement('p');
+    help.textContent = 'Choose the member each person’s time, team places and allocations belong to. Choices are saved for later imports.';
+    fieldset.append(legend, help);
+    for (const person of staff) {
+        const label = document.createElement('label');
+        label.textContent = `${person.name} · ${person.email} · ${person.entries.toLocaleString()} time entries`;
+        const select = document.createElement('select');
+        select.name = `staff[${person.source_id}]`;
+        const skip = new Option('Don’t import this person’s records', '');
+        select.append(skip);
+        for (const member of members) {
+            select.append(new Option(member.label, String(member.id)));
+        }
+        select.value = person.user_id ? String(person.user_id) : '';
+        select.addEventListener('change', () => send(false));
+        label.append(select);
+        fieldset.append(label);
+    }
+    return fieldset;
+}
+
 async function send(importing) {
     const body = new FormData(form);
     importButton.hidden = true;
@@ -67,6 +95,9 @@ async function send(importing) {
             : 'Existing records are matched and only empty fields are filled in. Historical time stays outside payroll, billing and approved job budgets.'
                 + (payload.deferred ? ` ${payload.deferred} unrecognised CSV files will be skipped.` : '');
         results.replaceChildren(list, note);
+        if (!historical && payload.staff?.length) {
+            results.append(staffChooser(payload.staff, payload.members ?? []));
+        }
         if (payload.warnings?.length) {
             const warnings = document.createElement('ul');
             for (const warning of payload.warnings) {

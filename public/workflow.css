@@ -276,3 +276,5 @@ dd { margin: 6px 0 0; font-weight: 720; font-size: 14px; }
 [data-passkey-status]:empty { display: none; }
 .invoice-options { max-height: 240px; overflow-y: auto; display: grid; gap: 9px; padding: 12px; border: 1px solid var(--line); border-radius: 8px; }
 .payroll-entitlements { margin-top: 20px; }
+.staff-map { border: 1px solid var(--line); border-radius: 8px; padding: 14px 16px; }
+.staff-map legend { font-weight: 700; padding: 0 6px; }

@@ -90,4 +90,38 @@ class FullWorkflowMaxImportTest extends TestCase
         $this->assertDatabaseCount('client_contacts', 1);
         $this->assertSame('Edited in WorkflowCraft', $job->fresh()->description);
     }
+
+    public function test_staff_can_be_matched_to_members_whose_emails_differ(): void
+    {
+        Organisation::whereKey(1)->update(['name' => 'Example studio']);
+        // The owner signs in with a different email from the one WorkflowMax holds (sam@example.test).
+        $admin = User::factory()->create(['role' => 'admin', 'email' => 'owner@personal.test']);
+        $other = User::factory()->create(['email' => 'other@example.test']);
+        $input = ['archive' => UploadedFile::fake()->createWithContent('export.zip', $this->export())];
+        $json = ['Accept' => 'application/json'];
+
+        $this->actingAs($admin)->post(route('setup.preview'), $input, $json)->assertOk()
+            ->assertJson(['staff' => [['source_id' => 'u1', 'email' => 'sam@example.test', 'entries' => 1, 'user_id' => null, 'how' => 'unmatched']],
+                'counts' => ['time' => ['skipped' => 1]]])
+            ->assertJsonFragment(['id' => $admin->id]);
+        $this->post(route('setup.preview'), $input + ['staff' => ['u1' => 999999]], $json)->assertUnprocessable();
+        $this->post(route('setup.preview'), $input + ['staff' => ['u1' => $admin->id]], $json)->assertOk()
+            ->assertJson(['staff' => [['user_id' => $admin->id, 'how' => 'chosen']], 'counts' => ['time' => ['created' => 1]]]);
+
+        $this->post(route('setup.import'), $input + ['staff' => ['u1' => $admin->id]], $json)->assertOk();
+        $this->assertSame($admin->id, HistoricalTimeEntry::sole()->user_id);
+        $this->assertSame($admin->id, WorkJob::sole()->manager_id);
+
+        // The choice is remembered by later previews and by the separate time import.
+        $this->post(route('setup.preview'), $input, $json)->assertOk()
+            ->assertJson(['staff' => [['user_id' => $admin->id, 'how' => 'saved']], 'counts' => ['time' => ['matched' => 1]]]);
+        HistoricalTimeEntry::query()->delete();
+        $this->post(route('setup.time-preview'), $input, $json)->assertOk()->assertJson(['counts' => ['ready' => 1, 'unmatched_staff' => 0]]);
+
+        // Choosing not to import someone forgets the saved choice.
+        $this->post(route('setup.preview'), $input + ['staff' => ['u1' => '']], $json)->assertOk()
+            ->assertJson(['staff' => [['user_id' => null, 'how' => 'skipped']], 'counts' => ['time' => ['skipped' => 1]]]);
+        $this->post(route('setup.import'), $input + ['staff' => ['u1' => '']], $json)->assertOk();
+        $this->post(route('setup.preview'), $input, $json)->assertOk()->assertJson(['staff' => [['how' => 'unmatched']]]);
+    }
 }
