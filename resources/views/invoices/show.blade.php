@@ -4,7 +4,7 @@
 @section('content')
 <a class="text-link back" href="{{ route('invoices.index') }}">← Invoice register</a>
 <div class="page-heading">
-    <div><h1>{{ $invoice->number() }}</h1><p>{{ $invoice->client_name }} · {{ $invoice->job->job_number }} · <span class="badge neutral">{{ ucfirst($invoice->status) }}</span></p></div>
+    <div><h1>{{ $invoice->number() }}</h1><p>{{ $invoice->client_name }}@if($invoice->job) · <a class="text-link" href="{{ route('jobs.show', $invoice->job) }}">{{ $invoice->job->job_number }}</a>@endif · <span class="badge neutral">{{ ucfirst($invoice->status) }}</span></p></div>
     <div class="actions">
         <a class="button subdued" href="{{ route('invoices.export', [$invoice, 'pdf']) }}">{{ $invoice->title() }} PDF</a>
         <a class="button subdued" href="{{ route('invoices.export', [$invoice, 'docx']) }}">{{ $invoice->title() }} Word</a>
@@ -29,7 +29,9 @@
         <div><dt>Invoice date</dt><dd>{{ $invoice->invoice_date->format('j M Y') }}</dd></div>
         <div><dt>Due date</dt><dd>{{ $invoice->due_date->format('j M Y') }}</dd></div>
         @if($invoice->cutoff_date)<div><dt>Billing cutoff</dt><dd>{{ $invoice->cutoff_date->format('j M Y') }}</dd></div>@endif
+        @if($invoice->status !== 'void')<div><dt>Balance due</dt><dd>${{ number_format($invoice->balanceCents() / 100, 2) }}</dd></div>@endif
     </dl>
+    @if($invoice->description)<p class="padded" style="white-space:pre-wrap">{{ $invoice->description }}</p>@endif
 </section>
 <section class="panel">
     <div class="panel-heading"><h2>Invoice items</h2></div>
@@ -61,4 +63,14 @@
         @endforeach
     </dl></div>
 </section>
+@if($invoice->payments->isNotEmpty())
+    <section class="panel">
+        <div class="panel-heading"><h2>Payments</h2></div>
+        <div class="table-wrap"><table><thead><tr><th scope="col">Date</th><th scope="col">Amount</th><th scope="col">Reference</th></tr></thead><tbody>
+        @foreach($invoice->payments as $payment)
+            <tr><td>{{ $payment->paid_on->format('j M Y') }}</td><td>${{ number_format($payment->amount_cents / 100, 2) }}</td><td>{{ $payment->reference }}</td></tr>
+        @endforeach
+        </tbody></table></div>
+    </section>
+@endif
 @endsection

@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\ClientController;
 use App\Http\Controllers\DocumentTemplateController;
 use App\Http\Controllers\InvoiceController;
 use App\Http\Controllers\JobController;
@@ -33,6 +34,8 @@ Route::middleware(['auth', SelectOrganisation::class])->group(function () {
     Route::post('/organisations/memberships/{membership}/accept', [OrganisationController::class, 'accept'])->name('organisations.accept');
     Route::get('/', [JobController::class, 'dashboard'])->name('dashboard');
     Route::get('/dashboard/tv', [JobController::class, 'wallboard'])->name('wallboard');
+    Route::get('/clients', [ClientController::class, 'index'])->name('clients.index');
+    Route::get('/clients/{client}', [ClientController::class, 'show'])->name('clients.show');
     Route::get('/jobs', [JobController::class, 'index'])->name('jobs.index');
     Route::get('/jobs/create', [JobController::class, 'create'])->name('jobs.create');
     Route::post('/jobs', [JobController::class, 'store'])->name('jobs.store');

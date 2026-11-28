@@ -150,10 +150,15 @@ class SetupController extends Controller
         $this->authorizeAdmin($request);
         abort_if(Organisation::current()->name === null, 409);
         $path = $this->uploadPath($request);
-        [$data, $files] = $this->readExport($import, $path);
+        [$tables, $unknown] = $this->readExport($import, $path);
+        try {
+            $plan = $import->preview($tables, $request->user());
+        } catch (InvalidArgumentException $exception) {
+            throw ValidationException::withMessages(['archive' => $exception->getMessage()]);
+        }
         $request->session()->put('workflowmax_preview', ['organisation_id' => Organisation::currentId(), 'hash' => hash_file('sha256', $path), 'expires' => now()->addMinutes(20)->timestamp]);
 
-        return response()->json(['counts' => array_map('count', $data), 'deferred' => $files, 'can_import' => $import->canImport()]);
+        return response()->json($plan + ['deferred' => $unknown, 'can_import' => $import->canImport()]);
     }
 
     public function import(Request $request, WorkflowMaxImport $import)
@@ -165,15 +170,16 @@ class SetupController extends Controller
             throw ValidationException::withMessages(['archive' => 'Preview this archive before importing it.']);
         }
 
-        [$data] = $this->readExport($import, $path);
+        [$tables] = $this->readExport($import, $path);
         try {
-            $import->store($data);
+            $result = $import->store($tables, $request->user());
         } catch (InvalidArgumentException $exception) {
             throw ValidationException::withMessages(['archive' => $exception->getMessage()]);
         }
 
         $request->session()->forget('workflowmax_preview');
-        $request->session()->flash('notice', 'WorkflowMax records imported.');
+        $created = array_sum(array_map(fn ($outcomes) => $outcomes['created'] ?? 0, $result['counts']));
+        $request->session()->flash('notice', number_format($created).' WorkflowMax records imported.');
 
         return response()->json(['redirect' => route('jobs.index')]);
     }

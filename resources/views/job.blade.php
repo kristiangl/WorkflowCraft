@@ -4,7 +4,7 @@
 @section('content')
 <a class="text-link back" href="{{ route('jobs.index') }}">← All jobs</a>
 <div class="page-heading">
-    <div><span class="job-number">{{ $job->job_number }}</span><h1>{{ $job->name }}</h1><p>{{ $job->client->name }} @if($job->location) · {{ $job->location }} @endif</p></div>
+    <div><span class="job-number">{{ $job->job_number }}</span><h1>{{ $job->name }}</h1><p>@if(auth()->user()->canManageJobs())<a class="text-link" href="{{ route('clients.show', $job->client) }}">{{ $job->client->name }}</a>@else{{ $job->client->name }}@endif @if($job->location) · {{ $job->location }} @endif</p></div>
     <div class="actions">
         <a class="button subdued" href="{{ route('jobs.expenses.index', $job) }}">Expenses</a>
         @if(auth()->user()->canManageJobs())
@@ -23,9 +23,27 @@
             <div><dt>Hours breakdown</dt><dd>{{ (float) $job->hours_used }} h starting + {{ $job->countedTimesheetHours() }} h approved</dd><small>From {{ \Illuminate\Support\Carbon::parse($job->timesheet_budget_from)->format('j M Y') }}</small></div>
         @endif
         <div><dt>Budget amount</dt><dd>{{ $job->budget_amount === null ? '—' : '$' . number_format($job->budget_amount, 2) }}</dd></div>
+        @if($job->category)<div><dt>Category</dt><dd>{{ $job->category }}</dd></div>@endif
+        @if($job->contact)<div><dt>Client contact</dt><dd>{{ $job->contact->name }}</dd></div>@endif
+        @if($job->client_order_number)<div><dt>Client order number</dt><dd>{{ $job->client_order_number }}</dd></div>@endif
+        @if($job->start_date)<div><dt>Start date</dt><dd>{{ $job->start_date->format('j M Y') }}</dd></div>@endif
+        @if($job->due_date)<div><dt>Due date</dt><dd>{{ $job->due_date->format('j M Y') }}</dd></div>@endif
+        @if($job->completed_at)<div><dt>Completed</dt><dd>{{ $job->completed_at->timezone(\App\Models\Organisation::timezone())->format('j M Y') }}</dd></div>@endif
     </dl>
+    @if($job->description)<p class="latest-note">{{ $job->description }}</p>@endif
 </section>
 @include('partials.job-tasks')
+@if($job->staff->isNotEmpty() || $job->customFieldValues->isNotEmpty() || ! empty($job->details))
+    <div class="detail-grid">
+        @include('partials.imported-details', ['record' => $job])
+        @if($job->staff->isNotEmpty())
+            <section class="panel padded"><h2>Team</h2><p>{{ $job->staff->pluck('name')->join(', ') }}</p></section>
+        @endif
+    </div>
+@endif
+@if(auth()->user()->canManageJobs() && $invoices->isNotEmpty())
+    <section class="panel"><div class="panel-heading"><h2>Invoices</h2></div>@include('invoices.table', ['invoices' => $invoices])</section>
+@endif
 <div class="detail-grid">
     <section class="panel padded" id="history">
         <h2>Status history</h2>

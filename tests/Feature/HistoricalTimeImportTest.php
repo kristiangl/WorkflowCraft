@@ -23,19 +23,18 @@ class HistoricalTimeImportTest extends TestCase
         $input = ['archive' => $archive];
         $json = ['Accept' => 'application/json'];
 
-        $this->actingAs($admin)->post(route('setup.preview'), $input, $json)->assertOk();
-        $this->post(route('setup.import'), $input, $json)->assertOk();
-        $this->post(route('setup.time-import'), $input, $json)->assertUnprocessable();
-        $this->post(route('setup.time-preview'), $input, $json)->assertOk()->assertJson([
-            'counts' => ['ready' => 1, 'already_imported' => 0, 'unmatched_staff' => 1, 'unmatched_task' => 1],
+        $this->actingAs($admin)->post(route('setup.time-preview'), $input, $json)->assertOk()->assertJson([
+            'counts' => ['ready' => 0, 'unmatched_staff' => 1, 'unmatched_task' => 2],
         ]);
+        // The full import brings in matched time along with the jobs it belongs to.
+        $this->post(route('setup.preview'), $input, $json)->assertOk()->assertJson(['counts' => ['time' => ['created' => 1, 'skipped' => 2]]]);
         $this->assertDatabaseCount('historical_time_entries', 0);
-        $this->post(route('setup.time-import'), $input, $json)->assertOk();
+        $this->post(route('setup.import'), $input, $json)->assertOk();
         $this->assertDatabaseCount('historical_time_entries', 1);
         $this->assertDatabaseCount('timesheet_entries', 0);
         $this->assertSame($staff->id, HistoricalTimeEntry::sole()->user_id);
         $this->post(route('setup.time-preview'), $input, $json)->assertOk()->assertJson([
-            'counts' => ['ready' => 0, 'already_imported' => 1], 'can_import' => false,
+            'counts' => ['ready' => 0, 'already_imported' => 1, 'unmatched_staff' => 1, 'unmatched_task' => 1], 'can_import' => false,
         ]);
         $this->get(route('timesheets.history'))->assertOk()->assertDontSee('Example entry');
         $this->actingAs($staff)->get(route('timesheets.history'))->assertOk()->assertSee('Example entry')->assertSee('1 h 30 m');

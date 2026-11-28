@@ -4,10 +4,11 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class JobTask extends Model
 {
-    protected $fillable = ['task_id', 'label', 'estimated_hours', 'override_billable_rate', 'is_complete', 'is_billable'];
+    protected $fillable = ['task_id', 'label', 'description', 'estimated_hours', 'override_billable_rate', 'is_complete', 'is_billable'];
 
     protected function casts(): array
     {
@@ -22,6 +23,11 @@ class JobTask extends Model
     public function job(): BelongsTo
     {
         return $this->belongsTo(WorkJob::class, 'work_job_id');
+    }
+
+    public function allocations(): HasMany
+    {
+        return $this->hasMany(JobTaskAllocation::class);
     }
 
     public function billable(): bool

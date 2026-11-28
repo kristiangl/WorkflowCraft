@@ -3,16 +3,43 @@
 namespace App\Services;
 
 use App\Models\Client;
+use App\Models\ClientAddress;
+use App\Models\ClientContact;
+use App\Models\CustomField;
+use App\Models\CustomFieldValue;
+use App\Models\ExternalReference;
+use App\Models\HistoricalTimeEntry;
+use App\Models\Invoice;
+use App\Models\JobExpense;
+use App\Models\JobTask;
+use App\Models\JobTaskAllocation;
 use App\Models\Organisation;
+use App\Models\OrganisationMembership;
 use App\Models\Task;
+use App\Models\User;
 use App\Models\WorkJob;
+use Brick\Math\BigDecimal;
+use Brick\Math\RoundingMode;
+use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use InvalidArgumentException;
+use Throwable;
 use ZipArchive;
 
+/**
+ * Imports a WorkflowMax by BlueRock organisation export. The import can run again on the same
+ * organisation: records already imported (or created by the earlier core-only import) are matched
+ * by their WorkflowMax ID, client name, job number or task name, and only missing data is added.
+ * Existing values are never overwritten.
+ */
 class WorkflowMaxImport
 {
-    private const COLUMNS = [
+    public const SOURCE = 'workflowmax';
+
+    /** Files the import cannot run without, with the columns it needs. */
+    private const REQUIRED = [
         'clients' => ['Id', 'Name'],
         'job_statuses' => ['Id', 'Name'],
         'jobs' => ['Id', 'Name', 'Job No', 'Client', 'Status'],
@@ -20,14 +47,61 @@ class WorkflowMaxImport
         'job_tasks' => ['Id', 'Job Id', 'Task Id', 'Label', 'Custom Rate', 'Estimated Minutes', 'Billable', 'Completed'],
     ];
 
+    /** Further files read when present. Files keyed false hold rows without a unique Id. */
+    private const OPTIONAL = [
+        'staff' => [['Id', 'Email'], true],
+        'client_addresses' => [['Id', 'Client Id', 'Type'], true],
+        'contacts' => [['Id', 'Name'], true],
+        'client_contact' => [['Client Id', 'Contact Id'], false],
+        'custom_fields' => [['Id', 'Name', 'Type'], true],
+        'client_custom_field_values' => [['Custom Field Id', 'Client ID', 'Value'], false],
+        'job_custom_field_values' => [['Custom Field Id', 'Job ID', 'Value'], false],
+        'job_categories' => [['Id', 'Name'], true],
+        'job_phases' => [['Id', 'Job Id', 'Name'], true],
+        'job_staff' => [['Organization User Id', 'Job Id'], false],
+        'job_task_staff' => [['Organization User Id', 'Job Task Id', 'Allocated Minutes'], false],
+        'job_notes' => [['Job Id', 'Title', 'Note', 'Created At'], false],
+        'job_costs' => [['Description', 'Date', 'Unit Cost', 'Unit Price', 'Billable', 'Quantity', 'Job Id'], false],
+        'invoices' => [['Id', 'Client Id', 'Invoice Number', 'Invoice Date', 'Invoice Due Date', 'Is Cancelled', 'Invoice Mode', 'Approved Amount', 'Approved Amount Tax'], true],
+        'invoice_job' => [['Invoice Id', 'Job Id'], false],
+        'invoice_task' => [['Invoice Id', 'Task Id', 'Final Amount', 'Tax Rate1', 'Job Task Id'], false],
+        'invoice_costs' => [['Invoice ID', 'Invoice Cost Description', 'Final Amount', 'Tax Rate1'], false],
+        'payments' => [['Invoice ID', 'Date', 'Amount'], false],
+        'job_timesheets' => [['Id', 'Task Name', 'Staff', 'Date (DD/MM/YYYY)', 'Time (Duration)', 'Note', 'Billable'], true],
+    ];
+
+    /** Exported files with nothing for WorkflowCraft to hold: lead stages configure a feature it does not have. */
+    private const NOT_APPLICABLE = ['lead_stages'];
+
+    private const STATES = ['active' => 'active', 'in progress' => 'active', 'on hold' => 'on_hold', 'completed' => 'completed', 'cancelled' => 'cancelled'];
+
+    private array $refs = [];
+
+    private array $counts = [];
+
+    private array $warnings = [];
+
+    private array $staff = [];
+
+    private int $importer;
+
+    /** @return array{0: array<string, array>, 1: int} the tables, and how many CSV files were not recognised */
     public function read(string $path): array
     {
-        [$tables, $deferred] = $this->readArchive($path, self::COLUMNS);
+        $columns = self::REQUIRED;
+        foreach (self::OPTIONAL as $table => [$required]) {
+            $columns[$table] = $required;
+        }
+        [$tables, $unknown] = $this->readArchive($path, $columns, array_keys(self::OPTIONAL), array_map(fn ($spec) => $spec[1], self::OPTIONAL));
 
-        return [$this->map($tables), $deferred];
+        return [$tables, $unknown];
     }
 
-    public function readArchive(string $path, array $columns): array
+    /**
+     * @param  list<string>  $optional  tables that may be absent
+     * @param  array<string, bool>  $keyed  false for tables whose rows have no unique Id
+     */
+    public function readArchive(string $path, array $columns, array $optional = [], array $keyed = []): array
     {
         $zip = new ZipArchive;
         if ($zip->open($path, ZipArchive::RDONLY) !== true) {
@@ -35,7 +109,7 @@ class WorkflowMaxImport
         }
 
         $tables = [];
-        $deferred = 0;
+        $unknown = 0;
         try {
             if ($zip->numFiles > 200) {
                 throw new InvalidArgumentException('The archive contains too many files.');
@@ -50,11 +124,13 @@ class WorkflowMaxImport
 
                 $table = substr($name, 0, -4);
                 if (! isset($columns[$table])) {
-                    $deferred++;
+                    if (! in_array($table, self::NOT_APPLICABLE, true)) {
+                        $unknown++;
+                    }
                     continue;
                 }
 
-                if (isset($tables[$table]) || $file['size'] > 5 * 1024 * 1024) {
+                if (isset($tables[$table]) || $file['size'] > 10 * 1024 * 1024) {
                     throw new InvalidArgumentException("The archive contains a duplicate or oversized {$table}.csv.");
                 }
 
@@ -64,7 +140,7 @@ class WorkflowMaxImport
                 }
 
                 try {
-                    $tables[$table] = $this->readTable($table, $columns[$table], $stream);
+                    $tables[$table] = $this->readTable($table, $columns[$table], $stream, $keyed[$table] ?? true);
                 } finally {
                     fclose($stream);
                 }
@@ -73,52 +149,664 @@ class WorkflowMaxImport
             $zip->close();
         }
 
-        $missing = array_diff_key($columns, $tables);
+        $missing = array_diff(array_keys($columns), array_keys($tables), $optional);
         if ($missing) {
-            throw new InvalidArgumentException('Missing CSV files: '.implode(', ', array_keys($missing)).'.');
+            throw new InvalidArgumentException('Missing CSV files: '.implode(', ', $missing).'.');
+        }
+        foreach ($optional as $table) {
+            $tables[$table] ??= [];
         }
 
-        return [$tables, $deferred];
+        return [$tables, $unknown];
     }
 
     public function canImport(): bool
     {
-        $organisation = Organisation::current();
-
-        return $organisation->name !== null && $organisation->workflowmax_imported_at === null
-            && ! Client::exists() && ! WorkJob::exists() && ! Task::exists();
+        return Organisation::current()->name !== null;
     }
 
-    public function store(array $data): void
+    /** Run the import and roll it back, returning exactly what an import would do. */
+    public function preview(array $tables, User $importer): array
     {
-        DB::transaction(function () use ($data) {
-            $claimed = Organisation::whereKey(Organisation::currentId())->whereNotNull('name')->whereNull('workflowmax_imported_at')
-                ->update(['workflowmax_imported_at' => now()]);
-            if (! $claimed || Client::exists() || WorkJob::exists() || Task::exists()) {
-                throw new InvalidArgumentException('Import is available once, into an empty organisation.');
-            }
-
-            $clients = $tasks = $jobs = [];
-            foreach ($data['clients'] as $id => $row) {
-                $clients[$id] = Client::create($row)->id;
-            }
-            foreach ($data['tasks'] as $id => $row) {
-                $tasks[$id] = Task::create($row)->id;
-            }
-            foreach ($data['jobs'] as $id => $row) {
-                $row['client_id'] = $clients[$row['client_id']];
-                $jobs[$id] = WorkJob::create($row);
-            }
-            foreach ($data['job_tasks'] as $row) {
-                $job = $jobs[$row['job_id']];
-                unset($row['job_id']);
-                $row['task_id'] = $tasks[$row['task_id']];
-                $job->jobTasks()->create($row);
-            }
-        });
+        DB::beginTransaction();
+        try {
+            return $this->run($tables, $importer);
+        } finally {
+            DB::rollBack();
+        }
     }
 
-    private function readTable(string $table, array $columns, $stream): array
+    public function store(array $tables, User $importer): array
+    {
+        return DB::transaction(fn () => $this->run($tables, $importer));
+    }
+
+    private function run(array $tables, User $importer): array
+    {
+        $organisation = Organisation::whereKey(Organisation::currentId())->lockForUpdate()->firstOrFail();
+        if ($organisation->name === null) {
+            throw new InvalidArgumentException('Name the organisation before importing.');
+        }
+
+        $this->importer = $importer->id;
+        $this->counts = $this->warnings = [];
+        $this->refs = [];
+        foreach (ExternalReference::where('source', self::SOURCE)->get(['source_type', 'source_id', 'model_id']) as $ref) {
+            $this->refs[$ref->source_type][$ref->source_id] = $ref->model_id;
+        }
+
+        $this->importStaff($tables['staff']);
+        $fields = $this->importCustomFields($tables['custom_fields']);
+        $clients = $this->importClients($tables['clients']);
+        $this->importAddresses($tables['client_addresses'], $clients);
+        $contacts = $this->importContacts($tables['contacts'], $tables['client_contact'], $clients);
+        $tasks = $this->importTasks($tables['tasks']);
+        $jobs = $this->importJobs($tables, $clients, $contacts);
+        $assignments = $this->importJobTasks($tables['job_tasks'], $jobs, $tasks);
+        $this->importTeams($tables['job_staff'], $tables['job_task_staff'], $jobs, $assignments);
+        $this->importNotes($tables['job_notes'], $jobs);
+        $this->importCustomValues($fields, $tables['client_custom_field_values'], 'Client ID', $clients, 'client');
+        $this->importCustomValues($fields, $tables['job_custom_field_values'], 'Job ID', $jobs, 'job');
+        $invoices = $this->importInvoices($tables, $clients, $jobs, $assignments, $tasks);
+        $this->importCosts($tables['job_costs'], $tables['invoice_costs'], $jobs, $invoices);
+        $this->importTime($tables['job_timesheets'], $tables['job_tasks'], $assignments);
+
+        $organisation->workflowmax_imported_at ??= now();
+        $organisation->save();
+
+        return ['counts' => $this->counts, 'warnings' => array_values(array_unique($this->warnings))];
+    }
+
+    private function importStaff(array $rows): void
+    {
+        $members = User::everInCurrentOrganisation()->get(['id', 'email', 'name'])->keyBy(fn (User $user) => mb_strtolower($user->email));
+        foreach ($rows as $id => $row) {
+            $user = $members->get(mb_strtolower($row['Email']));
+            $name = trim(($row['First Name'] ?? '').' '.($row['Last Name'] ?? '')) ?: $row['Email'];
+            if (! $user) {
+                $this->count('staff', 'skipped');
+                $this->warnings[] = "{$name} ({$row['Email']}) is not a member of this organisation, so their time, team places and allocations are skipped. Add them on the team page and import again.";
+                continue;
+            }
+            $this->staff[$id] = ['id' => $user->id, 'name' => $name];
+            $rate = $this->decimal($row['Base Rate'] ?? '');
+            $membership = OrganisationMembership::where('organisation_id', Organisation::currentId())->where('user_id', $user->id)->first();
+            if ($membership && $rate !== null && (float) $membership->base_pay_rate === 0.0 && (float) $rate > 0) {
+                $membership->update(['base_pay_rate' => $rate]);
+                $this->count('staff', 'updated');
+            } else {
+                $this->count('staff', 'matched');
+            }
+        }
+    }
+
+    private function importCustomFields(array $rows): array
+    {
+        $map = [];
+        foreach ($rows as $id => $row) {
+            $field = $this->find('custom_field', $id, fn () => CustomField::where('name', $row['Name'])->first());
+            $attributes = [
+                'name' => $this->text($row['Name']), 'type' => $this->text($row['Type'], 50),
+                'options' => array_values(array_filter(array_map('trim', preg_split('/\R|,/', $row['Dropdown List Options'] ?? '') ?: []))) ?: null,
+                'for_clients' => $this->flag($row['Usage - Client'] ?? '0'), 'for_jobs' => $this->flag($row['Usage - Job'] ?? '0'),
+            ];
+            $map[$id] = $this->save('custom_fields', 'custom_field', $id, $field, CustomField::class, $attributes)->id;
+        }
+
+        return $map;
+    }
+
+    private function importClients(array $rows): array
+    {
+        $map = [];
+        $names = [];
+        foreach ($rows as $id => $row) {
+            $name = $this->text($row['Name']);
+            $key = mb_strtolower($name);
+            if (isset($names[$key])) {
+                throw new InvalidArgumentException('The export contains duplicate client names.');
+            }
+            $names[$key] = true;
+            $client = $this->find('client', $id, fn () => Client::whereRaw('LOWER(name) = ?', [$key])->first());
+            $details = $this->details($row, [
+                'First Name', 'Last Name', 'Other Name', 'Fax', 'Referral Source', 'Branch/CAC/ICA #', 'Balance Date', 'VAT Number',
+                'Company Number', 'IRD Number', 'NZBN', 'Tax Number', 'Business Structure', 'Client Type', 'Year End Date',
+            ]);
+            if (($row['Zero Rated GST'] ?? '') !== '') {
+                $details['Zero-rated GST'] = $this->flag($row['Zero Rated GST']) ? 'Yes' : 'No';
+            }
+            foreach (['Client Manager', 'Job Manager'] as $role) {
+                if (isset($this->staff[$row[$role] ?? ''])) {
+                    $details[$role] = $this->staff[$row[$role]]['name'];
+                }
+            }
+            // TFNs are deliberately not imported: WorkflowCraft has no use for them and they are sensitive.
+            $map[$id] = $this->save('clients', 'client', $id, $client, Client::class, [
+                'name' => $name, 'email' => $this->optional($row['Email'] ?? ''), 'phone' => $this->optional($row['Phone'] ?? '', 100),
+                'website' => $this->optional($row['Website'] ?? ''), 'abn' => $this->digits($row['ABN/WPN'] ?? ''), 'acn' => $this->digits($row['ACN'] ?? ''),
+                'details' => $details ?: null,
+            ])->id;
+        }
+
+        return $map;
+    }
+
+    private function importAddresses(array $rows, array $clients): void
+    {
+        foreach ($rows as $id => $row) {
+            if (! isset($clients[$row['Client Id']])) {
+                $this->count('client_addresses', 'skipped');
+                $this->warnings[] = 'Some client addresses belong to clients that are not in the export, so they were skipped.';
+                continue;
+            }
+            $this->save('client_addresses', 'client_address', $id, $this->find('client_address', $id), ClientAddress::class, [
+                'client_id' => $clients[$row['Client Id']], 'type' => Str::lower($this->text($row['Type'], 30)),
+                'line1' => $this->optional($row['Address/Mailing Line 1'] ?? ''), 'city' => $this->optional($row['Address/Mailing City'] ?? ''),
+                'state' => $this->optional($row['Address/Mailing State'] ?? '', 100), 'postcode' => $this->optional($row['Address/Mailing Postcode'] ?? '', 20),
+                'country' => $this->optional($row['Address/Mailing Country'] ?? '', 100),
+            ]);
+        }
+    }
+
+    private function importContacts(array $rows, array $links, array $clients): array
+    {
+        $clientOf = [];
+        foreach ($links as $link) {
+            $clientOf[$link['Contact Id']] ??= $clients[$link['Client Id']] ?? null;
+        }
+        $map = [];
+        foreach ($rows as $id => $row) {
+            if (empty($clientOf[$id])) {
+                $this->count('contacts', 'skipped');
+                continue;
+            }
+            $name = $this->optional($row['Name']) ?? trim(($row['First Name'] ?? '').' '.($row['Last Name'] ?? ''));
+            $map[$id] = $this->save('contacts', 'contact', $id, $this->find('contact', $id), ClientContact::class, [
+                'client_id' => $clientOf[$id], 'name' => $this->text($name), 'first_name' => $this->optional($row['First Name'] ?? ''),
+                'last_name' => $this->optional($row['Last Name'] ?? ''), 'position' => $this->optional($row['Position'] ?? ''),
+                'salutation' => $this->optional($row['Salutation'] ?? ''), 'addressee' => $this->optional($row['Addressee'] ?? ''),
+                'phone' => $this->optional($row['Phone'] ?? '', 100), 'mobile' => $this->optional($row['Mobile'] ?? '', 100),
+                'email' => $this->optional($row['Email'] ?? ''),
+            ])->id;
+        }
+
+        return $map;
+    }
+
+    private function importTasks(array $rows): array
+    {
+        $map = [];
+        $keys = array_map(fn ($row) => mb_strtolower(trim($row['Name'])), $rows);
+        if (count(array_unique($keys)) !== count($keys)) {
+            throw new InvalidArgumentException('The export contains duplicate task names.');
+        }
+        foreach ($rows as $id => $row) {
+            $name = $this->text($row['Name']);
+            $task = $this->find('task', $id, fn () => Task::whereRaw('LOWER(name) = ?', [mb_strtolower($name)])->first());
+            $details = $this->details($row, ['Description', 'Income Account', 'Export Code', 'SalesTax1', 'SalesTax2']);
+            if (($cost = $this->decimal($row['Base Rate'] ?? '')) !== null && (float) $cost > 0) {
+                $details['Cost rate'] = $cost;
+            }
+            $map[$id] = $this->save('tasks', 'task', $id, $task, Task::class, [
+                'name' => $name, 'default_billable_rate' => $this->decimal($row['Billable Rate']) ?? '0', 'details' => $details ?: null,
+            ])->id;
+        }
+
+        return $map;
+    }
+
+    private function importJobs(array $tables, array $clients, array $contacts): array
+    {
+        $categories = array_map(fn ($row) => $row['Name'], $tables['job_categories']);
+        $phases = [];
+        foreach ($tables['job_phases'] as $row) {
+            $phases[$row['Job Id']][] = trim($row['Name'].(($row['Description'] ?? '') !== '' ? ' – '.$row['Description'] : ''));
+        }
+        $map = [];
+        $numbers = [];
+        foreach ($tables['jobs'] as $id => $row) {
+            $number = $this->text($row['Job No'], 50);
+            if (isset($numbers[mb_strtolower($number)])) {
+                throw new InvalidArgumentException('The export contains duplicate job numbers.');
+            }
+            $numbers[mb_strtolower($number)] = true;
+            $job = $this->find('job', $id, fn () => WorkJob::where('job_number', $number)->first());
+            $status = strtolower($tables['job_statuses'][$row['Status']]['Name'] ?? '');
+            if (! $job && (! isset($clients[$row['Client']]) || ! isset(self::STATES[$status]))) {
+                throw new InvalidArgumentException("Job {$number} refers to a missing client or an unsupported job status.");
+            }
+
+            $details = [];
+            if (isset($this->staff[$row['Client Manager'] ?? ''])) {
+                $details['Client manager'] = $this->staff[$row['Client Manager']]['name'];
+            }
+            if (($row['Priority'] ?? '') !== '') {
+                $details['Priority'] = $this->value($row['Priority']);
+            }
+            if ($this->flag($row['Exclude from Estimated Billings'] ?? '0', false)) {
+                $details['Excluded from estimated billings'] = 'Yes';
+            }
+            if (! empty($phases[$id])) {
+                $details['Phases'] = implode('; ', $phases[$id]);
+            }
+            $budget = $this->decimal($row['Budget'] ?? '');
+            $map[$id] = $this->save('jobs', 'job', $id, $job, WorkJob::class, [
+                'job_number' => $number, 'name' => $this->text($row['Name']), 'client_id' => $clients[$row['Client']] ?? $job?->client_id,
+                'state' => self::STATES[$status] ?? $job?->state, 'description' => $this->optional($row['Description'] ?? '', 20000),
+                'client_order_number' => $this->optional($row['Client Order Number'] ?? ''),
+                'category' => isset($categories[$row['Category'] ?? '']) ? $this->text($categories[$row['Category']]) : null,
+                'start_date' => $this->date($row['Start Date (DD/MM/YYYY)'] ?? ''), 'due_date' => $this->date($row['Due Date (DD/MM/YYYY)'] ?? ''),
+                'completed_at' => $this->dateTime($row['Completed Date (DD/MM/YYYY)'] ?? ''), 'contact_id' => $contacts[$row['Contact'] ?? ''] ?? null,
+                'manager_id' => $this->staff[$row['Job Manager'] ?? '']['id'] ?? null,
+                'budget_amount' => $budget !== null && (float) $budget > 0 ? $budget : null, 'details' => $details ?: null,
+            ])->id;
+        }
+
+        return $map;
+    }
+
+    private function importJobTasks(array $rows, array $jobs, array $tasks): array
+    {
+        $map = [];
+        foreach ($rows as $id => $row) {
+            if (! isset($jobs[$row['Job Id']], $tasks[$row['Task Id']])) {
+                throw new InvalidArgumentException('A job assignment refers to a missing job or task.');
+            }
+            $label = $row['Label'] === '' ? null : $this->text($row['Label']);
+            $assignment = $this->find('job_task', $id, function () use ($row, $jobs, $tasks, $label) {
+                $matches = JobTask::where('work_job_id', $jobs[$row['Job Id']])->where('task_id', $tasks[$row['Task Id']])
+                    ->where(fn ($query) => $label === null ? $query->whereNull('label')->orWhere('label', '') : $query->where('label', $label))->get();
+
+                return $matches->count() === 1 ? $matches->first() : null;
+            });
+            $minutes = $this->decimal($row['Estimated Minutes']);
+            $attributes = [
+                'task_id' => $tasks[$row['Task Id']], 'label' => $label, 'description' => $this->optional($row['Description Text'] ?? '', 20000),
+                'estimated_hours' => $minutes === null || (float) $minutes === 0.0 ? null : round((float) $minutes / 60, 2),
+                'override_billable_rate' => $this->decimal($row['Custom Rate']), 'is_billable' => $this->flag($row['Billable']),
+                'is_complete' => $this->flag($row['Completed']),
+            ];
+            if ($assignment) {
+                $map[$id] = $this->save('job_tasks', 'job_task', $id, $assignment, JobTask::class, $attributes)->id;
+            } else {
+                $created = WorkJob::findOrFail($jobs[$row['Job Id']])->jobTasks()->create($attributes);
+                $this->link('job_task', $id, $created);
+                $this->count('job_tasks', 'created');
+                $map[$id] = $created->id;
+            }
+        }
+
+        return $map;
+    }
+
+    private function importTeams(array $teams, array $allocations, array $jobs, array $assignments): void
+    {
+        foreach ($teams as $row) {
+            $user = $this->staff[$row['Organization User Id']]['id'] ?? null;
+            if (! $user || ! isset($jobs[$row['Job Id']])) {
+                $this->count('job_staff', 'skipped');
+                continue;
+            }
+            $exists = DB::table('job_staff')->where('work_job_id', $jobs[$row['Job Id']])->where('user_id', $user)->exists();
+            if (! $exists) {
+                $rate = $this->decimal($row['Custom Rate'] ?? '');
+                DB::table('job_staff')->insert(['work_job_id' => $jobs[$row['Job Id']], 'user_id' => $user,
+                    'custom_rate' => $rate !== null && (float) $rate > 0 ? $rate : null, 'created_at' => now(), 'updated_at' => now()]);
+            }
+            $this->count('job_staff', $exists ? 'matched' : 'created');
+        }
+        foreach ($allocations as $row) {
+            $user = $this->staff[$row['Organization User Id']]['id'] ?? null;
+            if (! $user || ! isset($assignments[$row['Job Task Id']])) {
+                $this->count('allocations', 'skipped');
+                continue;
+            }
+            $allocation = JobTaskAllocation::firstOrCreate(['job_task_id' => $assignments[$row['Job Task Id']], 'user_id' => $user],
+                ['allocated_minutes' => (int) ($this->decimal($row['Allocated Minutes']) ?? 0)]);
+            $this->count('allocations', $allocation->wasRecentlyCreated ? 'created' : 'matched');
+        }
+    }
+
+    private function importNotes(array $rows, array $jobs): void
+    {
+        foreach ($rows as $row) {
+            if (! isset($jobs[$row['Job Id']])) {
+                $this->count('notes', 'skipped');
+                continue;
+            }
+            $source = hash('sha256', $row['Job Id']."\n".$row['Created At']."\n".$row['Title']."\n".$row['Note']);
+            if (isset($this->refs['job_note'][$source])) {
+                $this->count('notes', 'matched');
+                continue;
+            }
+            $text = trim(($row['Title'] !== '' ? $row['Title']."\n\n" : '').$row['Note']);
+            $update = WorkJob::findOrFail($jobs[$row['Job Id']])->updates()->make([
+                'user_id' => $this->staff[$row['Organization User Id'] ?? '']['id'] ?? $this->importer,
+                'note' => mb_substr($text !== '' ? $text : '(Empty note)', 0, 20000),
+            ]);
+            $update->created_at = $this->dateTime($row['Created At']) ?? now();
+            $update->save();
+            $this->link('job_note', $source, $update);
+            $this->count('notes', 'created');
+        }
+    }
+
+    private function importCustomValues(array $fields, array $rows, string $column, array $targets, string $type): void
+    {
+        foreach ($rows as $row) {
+            if ($row['Value'] === '') {
+                continue;
+            }
+            if (! isset($fields[$row['Custom Field Id']], $targets[$row[$column]])) {
+                $this->count('custom_values', 'skipped');
+                $this->warnings[] = 'Some custom field values belong to clients or jobs that are not in the export, so they were skipped.';
+                continue;
+            }
+            $value = CustomFieldValue::firstOrNew(['custom_field_id' => $fields[$row['Custom Field Id']], 'model_type' => $type, 'model_id' => $targets[$row[$column]]]);
+            if ($value->exists && $value->value !== null && $value->value !== '') {
+                $this->count('custom_values', 'matched');
+                continue;
+            }
+            $value->value = mb_substr($row['Value'], 0, 20000);
+            $value->save();
+            $this->count('custom_values', 'created');
+        }
+    }
+
+    private function importInvoices(array $tables, array $clients, array $jobs, array $assignments, array $tasks): array
+    {
+        $jobOf = [];
+        foreach ($tables['invoice_job'] as $row) {
+            $jobOf[$row['Invoice Id']] ??= $jobs[$row['Job Id']] ?? null;
+        }
+        $lines = [];
+        foreach ($tables['invoice_task'] as $row) {
+            $lines[$row['Invoice Id']][] = ['task', $row];
+        }
+        foreach ($tables['invoice_costs'] as $row) {
+            $lines[$row['Invoice ID']][] = ['cost', $row];
+        }
+        $payments = [];
+        foreach ($tables['payments'] as $row) {
+            $payments[$row['Invoice ID']][] = $row;
+        }
+        $taskNames = Task::whereIn('id', $tasks)->pluck('name', 'id');
+        $jobTaskLabels = JobTask::whereIn('id', $assignments)->with('task')->get()->keyBy('id');
+        $organisationName = Organisation::current()->name;
+        $clientNames = Client::whereIn('id', $clients)->pluck('name', 'id');
+
+        $map = [];
+        foreach ($tables['invoices'] as $id => $row) {
+            $draft = strcasecmp($row['Invoice Number'], 'Draft') === 0;
+            $reference = $draft ? null : $this->text($row['Invoice Number'], 50);
+            $invoice = $this->find('invoice', $id, fn () => $reference ? Invoice::where('reference', $reference)->first() : null);
+            if ($invoice) {
+                $map[$id] = $invoice->id;
+                $this->link('invoice', $id, $invoice);
+                $this->count('invoices', 'matched');
+                continue;
+            }
+
+            $paid = BigDecimal::zero();
+            $lastPayment = null;
+            foreach ($payments[$id] ?? [] as $payment) {
+                $paid = $paid->plus($this->decimal($payment['Amount']) ?? '0');
+                $lastPayment = max($lastPayment, $this->date($payment['Date']));
+            }
+            $subtotal = BigDecimal::of($this->decimal($row['Approved Amount']) ?? '0');
+            $tax = BigDecimal::of($this->decimal($row['Approved Amount Tax']) ?? '0');
+            $total = $subtotal->plus($tax);
+            $status = match (true) {
+                $this->flag($row['Is Cancelled']) => 'void',
+                $draft => 'draft',
+                $total->isPositive() && $paid->isGreaterThanOrEqualTo($total) => 'paid',
+                default => 'approved',
+            };
+            $invoiceDate = $this->date($row['Invoice Date']) ?? throw new InvalidArgumentException('An invoice has no invoice date.');
+            $mode = $this->value($row['Invoice Mode']);
+
+            $invoice = new Invoice([
+                'work_job_id' => $jobOf[$id] ?? null, 'created_by' => $this->importer, 'request_key' => (string) Str::uuid(),
+                'reference' => $reference, 'number' => $draft ? (int) Invoice::max('number') + 1 : null,
+                'description' => $this->optional($row['Invoice Description'] ?? '', 20000),
+                'client_name' => $clientNames[$clients[$row['Client Id']] ?? 0] ?? 'Unknown client', 'organisation_name' => $organisationName,
+                'mode' => strcasecmp($mode, 'Actual') === 0 ? 'actual' : 'fixed', 'status' => $status,
+                'invoice_date' => $invoiceDate, 'due_date' => $this->date($row['Invoice Due Date']) ?? $invoiceDate,
+                'gst_cents' => $draft ? null : $this->cents((string) $tax),
+                'approved_by' => in_array($status, ['approved', 'paid'], true) ? $this->importer : null,
+                'approved_at' => in_array($status, ['approved', 'paid'], true) ? $invoiceDate : null,
+                'paid_at' => $status === 'paid' ? $lastPayment : null, 'voided_at' => $status === 'void' ? $invoiceDate : null,
+            ]);
+            $invoice->save();
+
+            $lineTotal = BigDecimal::zero();
+            foreach ($lines[$id] ?? [] as [$kind, $line]) {
+                $amount = $this->decimal($line['Final Amount']) ?? '0';
+                $lineTotal = $lineTotal->plus($amount);
+                $rate = (int) round((float) ($this->decimal($line['Tax Rate1']) ?? '0'));
+                if (! in_array($rate, [0, 10], true)) {
+                    throw new InvalidArgumentException("Invoice {$row['Invoice Number']} has a {$rate}% tax line. WorkflowCraft supports 0% and 10% GST.");
+                }
+                $invoice->items()->create([
+                    'description' => mb_substr($kind === 'task'
+                        ? $this->taskLine($line, $assignments, $tasks, $jobTaskLabels, $taskNames)
+                        : implode(' · ', array_filter([$line['Invoice Cost Description'], $line['Invoice Cost Notes'] ?? '', $this->quantity($line)])), 0, 20000),
+                    'amount_cents' => $this->cents($amount), 'gst_rate' => $rate,
+                ]);
+            }
+            if (! $lineTotal->isEqualTo($subtotal)) {
+                $this->warnings[] = "Invoice {$row['Invoice Number']}: its lines add up to {$lineTotal} but WorkflowMax approved {$subtotal}. Check it after importing.";
+            }
+            foreach ($payments[$id] ?? [] as $payment) {
+                $invoice->payments()->create([
+                    'paid_on' => $this->date($payment['Date']) ?? $invoiceDate, 'amount_cents' => $this->cents($this->decimal($payment['Amount']) ?? '0'),
+                    'reference' => $this->optional($payment['Reference'] ?? ''),
+                ]);
+                $this->count('payments', 'created');
+            }
+
+            $this->link('invoice', $id, $invoice);
+            $this->count('invoices', 'created');
+            $map[$id] = $invoice->id;
+        }
+
+        return $map;
+    }
+
+    private function importCosts(array $rows, array $invoiceCosts, array $jobs, array $invoices): void
+    {
+        // Job costs that were billed are linked to the invoice line that billed them, so they are never billed twice.
+        $billed = [];
+        foreach ($invoiceCosts as $line) {
+            if (isset($invoices[$line['Invoice ID']])) {
+                $billed[] = ['job' => $line['Job ID'] ?? '', 'description' => $line['Invoice Cost Description'], 'amount' => $this->decimal($line['Final Amount']), 'invoice' => $invoices[$line['Invoice ID']]];
+            }
+        }
+        foreach ($rows as $row) {
+            if (! isset($jobs[$row['Job Id']])) {
+                $this->count('expenses', 'skipped');
+                continue;
+            }
+            $source = hash('sha256', implode("\n", [$row['Job Id'], $row['Date'], $row['Description'], $row['Quantity'], $row['Unit Cost'], $row['Unit Price']]));
+            if (isset($this->refs['job_cost'][$source])) {
+                $this->count('expenses', 'matched');
+                continue;
+            }
+            $quantity = BigDecimal::of($this->decimal($row['Quantity']) ?? '1');
+            $cost = (string) $quantity->multipliedBy($this->decimal($row['Unit Cost']) ?? '0')->toScale(2, RoundingMode::HalfUp);
+            $price = (string) $quantity->multipliedBy($this->decimal($row['Unit Price']) ?? '0')->toScale(2, RoundingMode::HalfUp);
+            $invoice = null;
+            foreach ($billed as $index => $line) {
+                if ($line['description'] === $row['Description'] && ($line['job'] === '' || $line['job'] === $row['Job Id'])
+                    && $line['amount'] !== null && BigDecimal::of($line['amount'])->isEqualTo($price)) {
+                    $invoice = $line['invoice'];
+                    unset($billed[$index]);
+                    break;
+                }
+            }
+            $billable = $this->flag($row['Billable']);
+            // A billable cost no invoice billed waits for a manager's review rather than going straight into billing.
+            $review = $billable && ! $invoice;
+            $expense = JobExpense::create([
+                'work_job_id' => $jobs[$row['Job Id']], 'user_id' => WorkJob::whereKey($jobs[$row['Job Id']])->value('manager_id') ?? $this->importer,
+                'expense_date' => $this->date($row['Date']) ?? throw new InvalidArgumentException('A job cost has no date.'),
+                'description' => $this->text($row['Description']), 'supplier' => null, 'cost_amount' => $cost, 'billable_amount' => $price,
+                'is_billable' => $billable, 'status' => $review ? 'submitted' : 'approved',
+                'reviewed_by' => $review ? null : $this->importer, 'reviewed_at' => $review ? null : now(),
+                'review_note' => 'Imported from WorkflowMax'.(($row['Notes'] ?? '') !== '' ? ': '.mb_substr($row['Notes'], 0, 1900) : '.'),
+            ]);
+            if ($invoice) {
+                JobExpense::whereKey($expense->id)->update(['invoice_id' => $invoice]);
+            } elseif ($review) {
+                $this->warnings[] = "Job cost “{$row['Description']}” ({$price}) is billable but no invoice in the export billed it. It is waiting for review on its job’s expenses page, so it is not billed until a manager approves it.";
+            }
+            $this->link('job_cost', $source, $expense);
+            $this->count('expenses', 'created');
+        }
+    }
+
+    private function importTime(array $rows, array $jobTasks, array $assignments): void
+    {
+        $known = HistoricalTimeEntry::pluck('source_id')->flip();
+        $batch = [];
+        foreach ($rows as $id => $row) {
+            $id = (string) $id;
+            if ($known->has($id)) {
+                $this->count('time', 'matched');
+                continue;
+            }
+            $user = $this->staff[$row['Staff']]['id'] ?? null;
+            // WorkflowMax puts the job task's ID in "Task Name" and the job's ID in "Job No"; both must agree.
+            $assignment = $assignments[$row['Task Name']] ?? null;
+            $sameJob = ! isset($row['Job No']) || ($jobTasks[$row['Task Name']]['Job Id'] ?? null) === $row['Job No'];
+            if (! $user || ! $assignment || ! $sameJob) {
+                $this->count('time', 'skipped');
+                continue;
+            }
+            $minutes = $this->value($row['Time (Duration)']);
+            $date = $this->date($row['Date (DD/MM/YYYY)']);
+            if (! $date || ! preg_match('/^\d{1,4}$/D', $minutes) || (int) $minutes > 1440 || strlen($id) > 100 || ! mb_check_encoding($row['Note'], 'UTF-8')) {
+                throw new InvalidArgumentException('The export contains an invalid time entry date, duration, identifier or note.');
+            }
+            $batch[] = [
+                'organisation_id' => Organisation::currentId(), 'source_id' => $id, 'user_id' => $user, 'job_task_id' => $assignment,
+                'entry_date' => $date, 'minutes' => (int) $minutes, 'is_billable' => $this->flag($row['Billable']),
+                'notes' => $row['Note'] === '' ? null : mb_substr($row['Note'], 0, 20000), 'created_at' => now(),
+            ];
+            $this->count('time', 'created');
+        }
+        foreach (array_chunk($batch, 200) as $chunk) {
+            HistoricalTimeEntry::insert($chunk);
+        }
+    }
+
+    private function taskLine(array $line, array $assignments, array $tasks, $jobTasks, $taskNames): string
+    {
+        $assignment = $jobTasks[$assignments[$line['Job Task Id']] ?? 0] ?? null;
+        $name = $assignment?->task?->name ?? $taskNames[$tasks[$line['Task Id']] ?? 0] ?? 'Task';
+        $label = $line['Label'] ?? '' ?: $assignment?->label;
+        $minutes = $this->decimal($line['Time'] ?? '');
+        $hours = $minutes !== null && (float) $minutes > 0 ? rtrim(rtrim(number_format((float) $minutes / 60, 2, '.', ''), '0'), '.').' h' : null;
+        $rate = $this->decimal($line['Billable Rate'] ?? '');
+
+        return implode(' · ', array_filter([$name, $label, $line['Invoice Task Description'] ?? '', $hours, $hours && $rate !== null ? '$'.$rate.'/h' : null]));
+    }
+
+    private function quantity(array $line): ?string
+    {
+        $quantity = $this->decimal($line['Quantity'] ?? '');
+        $price = $this->decimal($line['Unit Price'] ?? '');
+
+        return $quantity !== null && $price !== null && (float) $quantity !== 1.0 ? $quantity.' × $'.$price : null;
+    }
+
+    /**
+     * Save a model, filling only attributes that are empty on an existing record.
+     *
+     * @param  class-string<Model>  $class
+     */
+    private function save(string $counter, string $type, string $sourceId, ?Model $model, string $class, array $attributes): Model
+    {
+        if ($model === null) {
+            $model = new $class(array_filter($attributes, fn ($value) => $value !== null));
+            $model->save();
+            $this->count($counter, 'created');
+        } else {
+            $changed = false;
+            foreach ($attributes as $key => $value) {
+                $current = $model->getAttribute($key);
+                if ($value === null) {
+                    continue;
+                }
+                if (is_array($value)) {
+                    $merged = ($current ?? []) + $value;
+                    if ($merged != ($current ?? [])) {
+                        $model->setAttribute($key, $merged);
+                        $changed = true;
+                    }
+                } elseif ($current === null || $current === '') {
+                    $model->setAttribute($key, $value);
+                    $changed = true;
+                }
+            }
+            if ($changed) {
+                $model->save();
+            }
+            $this->count($counter, $changed ? 'updated' : 'matched');
+        }
+        $this->link($type, $sourceId, $model);
+
+        return $model;
+    }
+
+    private function find(string $type, string $sourceId, ?callable $fallback = null): ?Model
+    {
+        $class = [
+            'client' => Client::class, 'client_address' => ClientAddress::class, 'contact' => ClientContact::class, 'task' => Task::class,
+            'job' => WorkJob::class, 'job_task' => JobTask::class, 'custom_field' => CustomField::class, 'invoice' => Invoice::class,
+        ][$type];
+        if (isset($this->refs[$type][$sourceId])) {
+            $model = $type === 'job_task'
+                ? JobTask::whereKey($this->refs[$type][$sourceId])->whereHas('job')->first()
+                : $class::find($this->refs[$type][$sourceId]);
+            if ($model) {
+                return $model;
+            }
+        }
+
+        return $fallback ? $fallback() : null;
+    }
+
+    private function link(string $type, string $sourceId, Model $model): void
+    {
+        if (($this->refs[$type][$sourceId] ?? null) === $model->getKey()) {
+            return;
+        }
+        ExternalReference::updateOrCreate(
+            ['source' => self::SOURCE, 'source_type' => $type, 'source_id' => $sourceId],
+            ['model_type' => $model->getMorphClass(), 'model_id' => $model->getKey()],
+        );
+        $this->refs[$type][$sourceId] = $model->getKey();
+    }
+
+    private function count(string $type, string $outcome): void
+    {
+        $this->counts[$type][$outcome] = ($this->counts[$type][$outcome] ?? 0) + 1;
+    }
+
+    private function details(array $row, array $columns): array
+    {
+        $details = [];
+        foreach ($columns as $column) {
+            if (($row[$column] ?? '') !== '') {
+                $details[$column] = mb_substr($this->value($row[$column]), 0, 2000);
+            }
+        }
+
+        return $details;
+    }
+
+    private function readTable(string $table, array $columns, $stream, bool $keyed): array
     {
         $header = fgetcsv($stream, escape: '');
         if (! $header) {
@@ -137,13 +825,19 @@ class WorkflowMaxImport
             if ($values === [null]) {
                 continue;
             }
-            if (count($values) !== count($header) || $line > 20001) {
+            if (count($values) !== count($header) || $line > 200001) {
                 throw new InvalidArgumentException("Invalid or oversized {$table}.csv at record {$line}.");
             }
 
-            $row = array_intersect_key(array_combine($header, $values), array_flip($columns));
-            $row = array_map($this->value(...), $row);
-            $id = $this->text($row['Id']);
+            $row = array_map(fn ($value) => $this->value(trim($value ?? '')), array_combine($header, $values));
+            if (! mb_check_encoding(implode('', $row), 'UTF-8')) {
+                throw new InvalidArgumentException("{$table}.csv is not UTF-8 text.");
+            }
+            if (! $keyed) {
+                $rows[] = $row;
+                continue;
+            }
+            $id = $this->text($row['Id'], 100);
             if (isset($rows[$id])) {
                 throw new InvalidArgumentException("Duplicate IDs in {$table}.csv.");
             }
@@ -153,82 +847,88 @@ class WorkflowMaxImport
         return $rows;
     }
 
-    private function map(array $tables): array
+    /**
+     * WorkflowMax protects spreadsheet cells: numbers arrive as ="12.5" and values such as phone numbers
+     * starting with + arrive as '+61…. Remove those wrappers only.
+     */
+    private function value(string $value): string
     {
-        $clients = $tasks = $jobs = $assignments = [];
-        foreach ($tables['clients'] as $id => $row) {
-            $clients[$id] = ['name' => $this->text($row['Name'])];
-        }
-        foreach ($tables['tasks'] as $id => $row) {
-            $tasks[$id] = ['name' => $this->text($row['Name']), 'default_billable_rate' => $this->number($row['Billable Rate']) ?? 0];
-        }
-        $states = ['active' => 'active', 'on hold' => 'on_hold', 'completed' => 'completed', 'cancelled' => 'cancelled'];
-        foreach ($tables['jobs'] as $id => $row) {
-            $status = strtolower($tables['job_statuses'][$row['Status']]['Name'] ?? '');
-            if (! isset($clients[$row['Client']], $states[$status])) {
-                throw new InvalidArgumentException('A job refers to a missing client or unsupported job status.');
-            }
-
-            $jobs[$id] = ['name' => $this->text($row['Name']), 'job_number' => $this->text($row['Job No'], 50),
-                'client_id' => $row['Client'], 'state' => $states[$status]];
-        }
-        foreach ($tables['job_tasks'] as $row) {
-            if (! isset($jobs[$row['Job Id']], $tasks[$row['Task Id']])) {
-                throw new InvalidArgumentException('A job assignment refers to a missing job or task.');
-            }
-
-            $minutes = $this->number($row['Estimated Minutes']);
-            $assignments[] = [
-                'job_id' => $row['Job Id'], 'task_id' => $row['Task Id'],
-                'label' => $row['Label'] === '' ? null : $this->text($row['Label']),
-                'estimated_hours' => $minutes === null ? null : round($minutes / 60, 2),
-                'override_billable_rate' => $this->number($row['Custom Rate']),
-                'is_billable' => $this->flag($row['Billable']), 'is_complete' => $this->flag($row['Completed']),
-            ];
+        if (preg_match('/^="([^"]*)"$/D', $value, $parts)) {
+            return $parts[1];
         }
 
-        foreach ([[$clients, 'name'], [$tasks, 'name'], [$jobs, 'job_number']] as [$rows, $column]) {
-            $keys = array_map(mb_strtolower(...), array_column($rows, $column));
-            if (count(array_unique($keys)) !== count($keys)) {
-                throw new InvalidArgumentException('The export contains duplicate client names, task names or job numbers.');
-            }
-        }
-
-        return ['clients' => $clients, 'jobs' => $jobs, 'tasks' => $tasks, 'job_tasks' => $assignments];
+        return preg_match('/^\'[+=\-@]/', $value) ? substr($value, 1) : $value;
     }
 
-    private function value(?string $value): string
+    private function decimal(string $value): ?string
     {
-        $value = trim($value ?? '');
-
-        // WorkflowMax wraps numbers in a literal Excel text formula. Unwrap the literal only.
-        return preg_match('/^="([0-9.]+)"$/D', $value, $parts) ? $parts[1] : $value;
-    }
-
-    private function number(string $value): ?float
-    {
+        $value = $this->value($value);
         if ($value === '') {
             return null;
         }
-        if (! preg_match('/^\d{1,8}(?:\.\d{1,6})?$/D', $value) || round((float) $value, 2) > 99999999.99) {
-            throw new InvalidArgumentException('The export contains an invalid rate or time estimate.');
+        if (! preg_match('/^-?\d{1,10}(?:\.\d{1,6})?$/D', $value)) {
+            throw new InvalidArgumentException('The export contains an invalid amount, rate or time.');
         }
 
-        return (float) $value;
+        return (string) BigDecimal::of($value)->toScale(2, RoundingMode::HalfUp);
     }
 
-    private function flag(string $value): bool
+    private function cents(string $amount): int
     {
-        return match (strtolower($value)) {
-            '1', 'true' => true,
-            '0', 'false' => false,
-            default => throw new InvalidArgumentException('The export contains an invalid billable or completed flag.'),
+        return BigDecimal::of($amount)->multipliedBy(100)->toScale(0, RoundingMode::HalfUp)->toInt();
+    }
+
+    private function flag(string $value, bool $strict = true): bool
+    {
+        return match (strtolower($this->value($value))) {
+            '1', 'true', 'yes' => true,
+            '0', 'false', 'no', '' => false,
+            default => $strict ? throw new InvalidArgumentException('The export contains an invalid yes/no value.') : false,
         };
+    }
+
+    private function date(string $value): ?string
+    {
+        return $this->dateTime($value)?->toDateString();
+    }
+
+    private function dateTime(string $value): ?CarbonImmutable
+    {
+        $value = trim($value);
+        if ($value === '') {
+            return null;
+        }
+        foreach (['!Y-m-d H:i:s', '!Y-m-d\TH:i:s', '!Y-m-d', '!d/m/Y H:i:s', '!d/m/Y'] as $format) {
+            try {
+                $date = CarbonImmutable::createFromFormat($format, substr($value, 0, 19));
+            } catch (Throwable) {
+                continue;
+            }
+            if ($date !== false) {
+                return $date;
+            }
+        }
+        throw new InvalidArgumentException("The export contains an invalid date ({$value}).");
+    }
+
+    private function digits(string $value): ?string
+    {
+        $digits = preg_replace('/\D+/', '', $value);
+
+        return $digits === '' ? null : substr($digits, 0, 20);
+    }
+
+    private function optional(string $value, int $limit = 255): ?string
+    {
+        $value = trim($value);
+
+        return $value === '' ? null : mb_substr($value, 0, $limit);
     }
 
     private function text(string $value, int $limit = 255): string
     {
-        if ($value === '' || ! mb_check_encoding($value, 'UTF-8') || mb_strlen($value) > $limit || str_contains($value, "\0")) {
+        $value = trim($value);
+        if ($value === '' || mb_strlen($value) > $limit || str_contains($value, "\0")) {
             throw new InvalidArgumentException('The export contains a blank, invalid or oversized identifier or name.');
         }
 

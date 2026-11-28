@@ -19,10 +19,15 @@ class InvoiceController extends Controller
     public function index(Request $request)
     {
         $this->authorizeBilling($request);
-        $invoices = Invoice::with('job')->latest('id')->paginate(25);
-        $jobs = WorkJob::where('billing_type', 'time_and_materials')->orderBy('job_number')->get();
+        $status = $request->validate(['status' => 'nullable|in:draft,approved,paid,void'])['status'] ?? '';
+        $invoices = Invoice::with('job', 'items', 'payments')->when($status !== '', fn ($query) => $query->where('status', $status))
+            ->orderByDesc('invoice_date')->orderByDesc('id')->paginate(25)->withQueryString();
+        $outstanding = $status === 'approved'
+            ? Invoice::where('status', 'approved')->with('items', 'payments')->get()->sum(fn (Invoice $invoice) => $invoice->balanceCents())
+            : 0;
+        $jobs = WorkJob::where('billing_type', 'time_and_materials')->whereIn('state', ['active', 'on_hold'])->orderBy('job_number')->get();
 
-        return view('invoices.index', compact('invoices', 'jobs'));
+        return view('invoices.index', compact('invoices', 'jobs', 'status', 'outstanding'));
     }
 
     public function create(Request $request, WorkJob $job, InvoiceBilling $billing)
@@ -81,7 +86,7 @@ class InvoiceController extends Controller
     public function show(Request $request, Invoice $invoice)
     {
         $this->authorizeBilling($request);
-        $invoice->load('items', 'job');
+        $invoice->load('items', 'job', 'payments');
 
         return view('invoices.show', compact('invoice'));
     }

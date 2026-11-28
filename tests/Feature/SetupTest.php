@@ -42,7 +42,7 @@ class SetupTest extends TestCase
         $archive = UploadedFile::fake()->createWithContent('example.zip', $this->export());
         $this->post(route('setup.import'), ['archive' => $archive], ['Accept' => 'application/json'])->assertUnprocessable();
         $this->post(route('setup.preview'), ['archive' => $archive], ['Accept' => 'application/json'])
-            ->assertOk()->assertJson(['counts' => ['clients' => 1, 'jobs' => 1, 'tasks' => 1, 'job_tasks' => 1], 'deferred' => 1, 'can_import' => true]);
+            ->assertOk()->assertJson(['counts' => ['clients' => ['created' => 1], 'jobs' => ['created' => 1], 'tasks' => ['created' => 1], 'job_tasks' => ['created' => 1]], 'deferred' => 1, 'can_import' => true]);
         $this->assertDatabaseCount('work_jobs', 0);
         $this->post(route('setup.import'), ['archive' => $archive], ['Accept' => 'application/json'])
             ->assertOk()->assertJson(['redirect' => route('jobs.index')]);
@@ -54,10 +54,14 @@ class SetupTest extends TestCase
         $this->assertSame('0.00', $assignment->effectiveBillableRate());
         $this->assertSame('120.00', $assignment->task->default_billable_rate);
         $this->assertTrue($assignment->is_complete);
+        // Importing the same export again matches what is already here and creates nothing new.
+        $job->update(['name' => 'Renamed after import']);
         $this->post(route('setup.preview'), ['archive' => $archive], ['Accept' => 'application/json'])
-            ->assertOk()->assertJson(['can_import' => false]);
-        $this->post(route('setup.import'), ['archive' => $archive], ['Accept' => 'application/json'])->assertUnprocessable();
+            ->assertOk()->assertJson(['counts' => ['jobs' => ['matched' => 1], 'job_tasks' => ['matched' => 1]], 'can_import' => true]);
+        $this->post(route('setup.import'), ['archive' => $archive], ['Accept' => 'application/json'])->assertOk();
         $this->assertDatabaseCount('work_jobs', 1);
+        $this->assertDatabaseCount('job_tasks', 1);
+        $this->assertSame('Renamed after import', $job->fresh()->name);
         $this->actingAs(User::whereEmail($staff['email'])->firstOrFail())->get(route('setup.team'))->assertForbidden();
         $this->post(route('setup.preview'), ['archive' => $archive], ['Accept' => 'application/json'])->assertForbidden();
     }
@@ -91,7 +95,7 @@ class SetupTest extends TestCase
             'job_statuses' => "Id,Name\ns1,Completed\n",
             'tasks' => "Id,Name,Billable Rate\nt1,Drafting,=\"120\"\n",
             'job_tasks' => "Id,Job Id,Task Id,Label,Custom Rate,Estimated Minutes,Billable,Completed\na1,j1,t1,Stage 1,125,90,0,1\n",
-            'invoices' => "Id\ni1\n",
+            'quotes' => "Id\nq1\n",
         ];
         $path = tempnam(sys_get_temp_dir(), 'workflowcraft-test-');
         $archive = new ZipArchive;

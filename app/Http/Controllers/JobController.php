@@ -52,12 +52,16 @@ class JobController extends Controller
 
     public function show(WorkJob $job)
     {
-        $job = WorkJob::withBudgetHours()->with(['client', 'manager', 'latestUpdate', 'jobTasks.task'])->findOrFail($job->id);
+        $job = WorkJob::withBudgetHours()->with(['client', 'manager', 'latestUpdate', 'jobTasks.task', 'contact', 'staff', 'customFieldValues'])->findOrFail($job->id);
         $updates = $job->updates()->with('author')->latest()->orderByDesc('id')->paginate(12);
+        $invoices = request()->user()->canManageJobs()
+            ? $job->invoices()->with('items', 'payments', 'job')->orderByDesc('invoice_date')->orderByDesc('id')->paginate(10, ['*'], 'invoices')
+            : collect();
 
         return view('job', [
             'job' => $job,
             'updates' => $updates,
+            'invoices' => $invoices,
             'statuses' => self::STATUSES,
             'catalogue' => request()->user()->canManageJobs() ? Task::where('is_active', true)->orderBy('name')->get() : collect(),
         ]);

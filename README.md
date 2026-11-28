@@ -9,7 +9,7 @@ WorkflowCraft is a self-hosted, open-source operations workspace for service bus
 - Build organisation-scoped reports from jobs, timesheets, expenses and invoices. Choose columns, dates, status and grouping, then export as CSV, Word or PDF.
 - Brand Word and PDF exports per organisation with invoice, report and payroll title, footer and accent settings.
 - Create an organisation on first launch, invite team members, link existing accounts and switch organisations. Administrators change member roles and suspend or restore access. Accounts support email password resets, profile and password changes, authenticator-app verification and passkeys over HTTPS.
-- Preview a WorkflowMax export and import supported core records and matched historical timesheets.
+- Preview a WorkflowMax export and import clients, contacts, jobs, tasks, invoices, payments, job costs, custom fields and historical time. Importing again adds only what is missing.
 
 ## Screenshots
 
@@ -123,7 +123,6 @@ A failed backup aborts the update before application files are changed. If an up
 ## Roadmap
 
 - **Multiple organisations** are available. Administrators can create organisations and separate email accounts. An existing account can accept invitations and switch workspaces. Roles and base pay rates are per membership.
-- **Historical WorkflowMax migration**. Historical time import is available for matched records. Historical contacts, expenses, invoices and payments still need import mappings and reconciliation.
 - **Custom fields and layouts**. Add typed organisation-defined fields and support for uploaded Word layouts.
 
 ## First launch and WorkflowMax import
@@ -138,9 +137,19 @@ Password reset emails need working mail settings (`MAIL_MAILER`, `MAIL_HOST` and
 
 On the team page administrators change roles, suspend or restore a member’s access and cancel pending invitations. Suspending keeps the person’s time, leave and pay history. Administrators cannot change their own access, so another administrator has to do it.
 
-The administrator can select a WorkflowMax by BlueRock organisation-export ZIP and preview it before importing. The current mapping uses `clients.csv`, `jobs.csv`, `job_statuses.csv`, `tasks.csv`, and `job_tasks.csv`. It imports names, job numbers and state, catalogue charge-out rates, and job task labels, estimates, overrides, billability and completion. Import is one-time and requires an empty client, job and task catalogue. ZIPs are parsed from temporary uploads and are never extracted into the application directories.
+The administrator can select a WorkflowMax by BlueRock organisation-export ZIP and preview it before importing. The preview runs the whole import and rolls it back, so its counts and warnings are exactly what the import will do. The import brings in:
 
-Use **Import historical time** to preview and import matched historical entries after creating member accounts. Matching uses the exported staff email and the job-task assignment. Review the skipped-record counts and retry after fixing the mapping. Imported time is available to its owner under Timesheets and does not enter approval, payroll, billing or approved-budget totals. The original ZIP remains the source for invoices, payments, contacts, addresses, expenses, custom fields and fields outside these mappings, including job budgets. Staff logins are created separately in the wizard. The ZIP limit is 20 MiB and the host must allow uploads of that size to use the full limit.
+- Clients with their contact details, ABN, ACN, addresses, contacts and other client fields. TFNs are deliberately left out.
+- Jobs with descriptions, categories, client contacts, order numbers, start, due and completed dates, managers, budgets, phases, team members and job notes.
+- The task catalogue, job tasks with estimates, rates, billability and completion, and staff allocations.
+- Custom fields and their client and job values.
+- Invoices with their original WorkflowMax numbers, task and cost lines (including credits), GST exactly as issued, draft, unpaid, paid and cancelled states, and every payment.
+- Job costs. Costs an invoice billed are linked to that invoice so they are never billed again. Billable costs no invoice billed wait for review on the job’s expenses page.
+- Historical time, matched to members by email.
+
+Add staff on the team page first, using their WorkflowMax email addresses, so their time, team places and allocations can be matched. The import can run again with the same or a newer export. Records already in WorkflowCraft, including those from earlier core-only imports, are matched by WorkflowMax ID, client name, job number or task name. Only missing records and empty fields are added, so changes made in WorkflowCraft are kept. Lead stages and accounting-export settings have no counterpart in WorkflowCraft and are skipped. ZIPs are parsed from temporary uploads and are never extracted into the application directories. The ZIP limit is 20 MiB and the host must allow uploads of that size to use the full limit.
+
+**Import historical time** remains available for importing time on its own.
 
 ## Current scope
 

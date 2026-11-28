@@ -3,9 +3,11 @@
 namespace App\Models;
 
 use App\Models\Concerns\BelongsToInstallationOrganisation;
+use App\Models\Concerns\HasCustomFields;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Query\Builder as QueryBuilder;
@@ -13,9 +15,30 @@ use Illuminate\Support\Facades\DB;
 
 class WorkJob extends Model
 {
-    use BelongsToInstallationOrganisation;
+    use BelongsToInstallationOrganisation, HasCustomFields;
 
-    protected $fillable = ['job_number', 'client_id', 'manager_id', 'name', 'location', 'billing_type', 'budget_hours', 'budget_amount', 'hours_used', 'timesheet_budget_from', 'state', 'show_on_dashboard'];
+    protected $fillable = ['job_number', 'client_id', 'manager_id', 'name', 'location', 'billing_type', 'budget_hours', 'budget_amount', 'hours_used', 'timesheet_budget_from', 'state', 'show_on_dashboard',
+        'description', 'client_order_number', 'category', 'start_date', 'due_date', 'completed_at', 'contact_id', 'details'];
+
+    protected function casts(): array
+    {
+        return ['details' => 'array', 'start_date' => 'immutable_date', 'due_date' => 'immutable_date', 'completed_at' => 'immutable_datetime'];
+    }
+
+    public function contact(): BelongsTo
+    {
+        return $this->belongsTo(ClientContact::class, 'contact_id');
+    }
+
+    public function staff(): BelongsToMany
+    {
+        return $this->belongsToMany(User::class, 'job_staff')->withPivot('custom_rate')->withTimestamps()->orderBy('name');
+    }
+
+    public function invoices(): HasMany
+    {
+        return $this->hasMany(Invoice::class);
+    }
 
     public function client(): BelongsTo
     {

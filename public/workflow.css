@@ -124,6 +124,8 @@ progress.over::-moz-progress-bar { background: #c33c61; }
 .check input { width: 17px; min-height: 17px; accent-color: var(--action); }
 .details { margin-bottom: 20px; padding: 18px 22px; }
 .details dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 12px; margin: 0; }
+.details-list { display: grid; gap: 12px; margin: 14px 0 0; }
+.details-list dd { overflow-wrap: anywhere; }
 dt { font-size: 12px; color: var(--muted); }
 dd { margin: 6px 0 0; font-weight: 720; font-size: 14px; }
 .history-entry { border-top: 1px solid var(--line); padding: 14px 0; margin-top: 12px; font-size: 13px; }

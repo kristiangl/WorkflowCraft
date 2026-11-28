@@ -8,7 +8,10 @@ use App\Actions\Fortify\UpdateUserProfileInformation;
 use App\Http\Middleware\SelectOrganisation;
 use App\Models\User;
 use Illuminate\Auth\EloquentUserProvider;
+use App\Models\Client;
+use App\Models\WorkJob;
 use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Password;
@@ -43,6 +46,8 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        Relation::morphMap(['client' => Client::class, 'job' => WorkJob::class]);
+
         Auth::provider('active-eloquent', fn ($app, $config) => (new EloquentUserProvider($app['hash'], $config['model']))
             ->withQuery(fn ($query) => $query->where('is_active', true)));
         Passkeys::authorizeLoginUsing(fn (Request $request, User $user): bool => $user->is_active);

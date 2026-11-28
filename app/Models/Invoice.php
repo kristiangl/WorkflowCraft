@@ -16,7 +16,7 @@ class Invoice extends Model
     protected $fillable = [
         'work_job_id', 'created_by', 'request_key', 'client_name', 'organisation_name',
         'mode', 'status', 'number', 'organisation_abn', 'organisation_address', 'cutoff_date', 'invoice_date', 'due_date', 'approved_by',
-        'approved_at', 'paid_at', 'voided_at',
+        'approved_at', 'paid_at', 'voided_at', 'reference', 'description', 'gst_cents',
     ];
 
     protected function casts(): array
@@ -29,6 +29,16 @@ class Invoice extends Model
         return $this->hasMany(InvoiceItem::class);
     }
 
+    public function payments(): HasMany
+    {
+        return $this->hasMany(InvoicePayment::class)->orderBy('paid_on')->orderBy('id');
+    }
+
+    public function balanceCents(): int
+    {
+        return $this->status === 'void' ? 0 : $this->totals()['total'] - (int) $this->payments->sum('amount_cents');
+    }
+
     public function job(): BelongsTo
     {
         return $this->belongsTo(WorkJob::class, 'work_job_id');
@@ -36,7 +46,7 @@ class Invoice extends Model
 
     public function number(): string
     {
-        return 'INV-'.str_pad((string) ($this->number ?? $this->id), 6, '0', STR_PAD_LEFT);
+        return $this->reference ?? 'INV-'.str_pad((string) ($this->number ?? $this->id), 6, '0', STR_PAD_LEFT);
     }
 
     /** Australian GST: a document showing GST must be titled a tax invoice. */
@@ -49,7 +59,7 @@ class Invoice extends Model
     {
         $subtotal = (int) $this->items->sum('amount_cents');
         $taxable = (int) $this->items->where('gst_rate', 10)->sum('amount_cents');
-        $tax = intdiv($taxable + 5, 10);
+        $tax = $this->gst_cents ?? intdiv($taxable + ($taxable >= 0 ? 5 : -5), 10);
 
         return ['subtotal' => $subtotal, 'gst' => $tax, 'total' => $subtotal + $tax];
     }

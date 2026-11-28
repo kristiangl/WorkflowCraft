@@ -19,6 +19,7 @@
                 <a @class(['current' => request()->routeIs('jobs.*')]) href="{{ route('jobs.index') }}"><span aria-hidden="true">▤</span> Jobs</a>
                 <a @class(['current' => request()->routeIs('timesheets.*')]) href="{{ route('timesheets.index') }}"><span aria-hidden="true">◷</span> Timesheets</a>
                 @if(auth()->user()->canManageJobs())
+                    <a @class(['current' => request()->routeIs('clients.*')]) href="{{ route('clients.index') }}"><span aria-hidden="true">◎</span> Clients</a>
                     <a @class(['current' => request()->routeIs('invoices.*')]) href="{{ route('invoices.index') }}"><span aria-hidden="true">≡</span> Invoices</a>
                     <a @class(['current' => request()->routeIs('tasks.*')]) href="{{ route('tasks.index') }}"><span aria-hidden="true">☷</span> Task catalogue</a>
                 @endif

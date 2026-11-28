@@ -6,7 +6,20 @@ const results = form.querySelector('[data-results]');
 const historical = form.dataset.importMode === 'historical-time';
 const labels = historical
     ? { ready: 'Ready', already_imported: 'Already imported', unmatched_staff: 'Unmatched staff', unmatched_task: 'Unmatched tasks' }
-    : { clients: 'Clients', jobs: 'Jobs', tasks: 'Tasks', job_tasks: 'Task assignments' };
+    : {
+        staff: 'Staff', clients: 'Clients', client_addresses: 'Client addresses', contacts: 'Contacts', custom_fields: 'Custom fields',
+        custom_values: 'Custom field values', tasks: 'Catalogue tasks', jobs: 'Jobs', job_tasks: 'Job tasks', job_staff: 'Job team places',
+        allocations: 'Task allocations', notes: 'Job notes', invoices: 'Invoices', payments: 'Payments', expenses: 'Job costs', time: 'Historical time',
+    };
+const outcomes = { created: 'new', updated: 'filled in', matched: 'already here', skipped: 'skipped' };
+
+function describe(counts) {
+    if (typeof counts === 'number') {
+        return String(counts);
+    }
+    const parts = Object.entries(outcomes).filter(([key]) => counts?.[key]).map(([key, label]) => `${counts[key].toLocaleString()} ${label}`);
+    return parts.length ? parts.join(' · ') : 'none';
+}
 
 fileInput.addEventListener('change', () => {
     results.textContent = '';
@@ -43,7 +56,7 @@ async function send(importing) {
             const term = document.createElement('dt');
             const count = document.createElement('dd');
             term.textContent = label;
-            count.textContent = payload.counts[table];
+            count.textContent = describe(payload.counts[table]);
             group.append(term, count);
             list.append(group);
         }
@@ -51,13 +64,23 @@ async function send(importing) {
         const note = document.createElement('p');
         note.textContent = historical
             ? 'Only matched entries are imported. Historical time stays outside payroll, billing and approved job budgets.'
-            : payload.deferred + ' other CSV files will be skipped. Staff accounts, financial history and fields outside the supported mapping stay in the original export.';
+            : 'Existing records are matched and only empty fields are filled in. Historical time stays outside payroll, billing and approved job budgets.'
+                + (payload.deferred ? ` ${payload.deferred} unrecognised CSV files will be skipped.` : '');
         results.replaceChildren(list, note);
+        if (payload.warnings?.length) {
+            const warnings = document.createElement('ul');
+            for (const warning of payload.warnings) {
+                const item = document.createElement('li');
+                item.textContent = warning;
+                warnings.append(item);
+            }
+            results.append(warnings);
+        }
         if (!payload.can_import) {
             const reason = document.createElement('p');
             reason.textContent = historical
                 ? 'There are no new matched entries. Check member email addresses and job-task links.'
-                : 'Import is available once, before creating clients, jobs or tasks.';
+                : 'Name the organisation before importing.';
             results.append(reason);
         }
         importButton.hidden = !payload.can_import;
