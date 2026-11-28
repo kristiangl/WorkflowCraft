@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Organisation;
 use App\Models\OrganisationMembership;
 use App\Models\User;
+use App\Services\OrganisationReset;
 use App\Services\WorkflowMaxImport;
 use App\Services\WorkflowMaxTimeImport;
 use App\Support\SetupCode;
@@ -14,6 +15,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use InvalidArgumentException;
+use RuntimeException;
 
 class SetupController extends Controller
 {
@@ -142,7 +144,11 @@ class SetupController extends Controller
     {
         $this->authorizeAdmin($request);
 
-        return view('setup.import', ['organisation' => Organisation::current()]);
+        return view('setup.import', [
+            'organisation' => Organisation::current(),
+            'resetBlocker' => app(OrganisationReset::class)->blocker(),
+            'sqlite' => DB::connection()->getDriverName() === 'sqlite',
+        ]);
     }
 
     public function preview(Request $request, WorkflowMaxImport $import)
@@ -182,6 +188,32 @@ class SetupController extends Controller
         $request->session()->flash('notice', number_format($created).' WorkflowMax records imported.');
 
         return response()->json(['redirect' => route('jobs.index')]);
+    }
+
+    public function reset(Request $request, OrganisationReset $reset)
+    {
+        $this->authorizeAdmin($request);
+        $organisation = Organisation::current();
+        $sqlite = DB::connection()->getDriverName() === 'sqlite';
+        $request->validate([
+            'confirm' => ['required', 'string', fn ($attribute, $value, $fail) => trim($value) === $organisation->name ? null : $fail('Type the organisation name exactly to confirm.')],
+            'backed_up' => $sqlite ? 'nullable' : 'accepted',
+        ], ['backed_up.accepted' => 'Confirm you have a current database backup.']);
+
+        try {
+            if ($reason = $reset->blocker()) {
+                throw new RuntimeException($reason);
+            }
+            $backup = $reset->backup();
+            $counts = $reset->run();
+        } catch (RuntimeException $exception) {
+            return back()->withErrors(['confirm' => $exception->getMessage()]);
+        }
+        $request->session()->forget(['workflowmax_preview', 'workflowmax_time_preview']);
+        $summary = collect($counts)->filter()->map(fn ($count, $label) => number_format($count).' '.$label)->join(', ');
+
+        return redirect()->route('setup.import-page')->with('notice', 'Reset complete'.($summary ? ': removed '.$summary : '').'.'
+            .($backup ? ' A database backup was saved in '.$backup.'.' : ''));
     }
 
     public function timeImportPage(Request $request)

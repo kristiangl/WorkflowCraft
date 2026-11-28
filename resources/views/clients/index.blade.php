@@ -19,4 +19,12 @@
     @endforelse
     {{ $clients->links('pagination') }}
 </section>
+<section class="panel padded form-panel">
+    <h2>Add a client</h2>
+    <form class="form-stack" method="post" action="{{ route('clients.store') }}">
+        @csrf
+        @include('clients.fields', ['client' => null])
+        <div><button class="button primary">Create client</button></div>
+    </form>
+</section>
 @endsection

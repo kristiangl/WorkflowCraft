@@ -12,7 +12,7 @@ class Organisation extends Model
 
     public const DEFAULT_TIMEZONE = 'Australia/Perth';
 
-    protected $fillable = ['name', 'abn', 'address', 'timezone'];
+    protected $fillable = ['name', 'abn', 'address', 'timezone', 'payment_instructions'];
 
     private static ?int $acting = null;
 

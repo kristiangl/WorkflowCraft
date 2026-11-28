@@ -3,16 +3,19 @@
 namespace App\Http\Controllers;
 
 use App\Models\Invoice;
+use App\Models\InvoicePayment;
 use App\Models\Organisation;
 use App\Models\JobExpense;
 use App\Models\TimesheetEntry;
 use App\Models\WorkJob;
 use App\Services\InvoiceBilling;
+use App\Services\InvoiceDocument;
 use App\Services\TableExport;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 
 class InvoiceController extends Controller
 {
@@ -91,9 +94,12 @@ class InvoiceController extends Controller
         return view('invoices.show', compact('invoice'));
     }
 
-    public function export(Request $request, Invoice $invoice, string $format, TableExport $export)
+    public function export(Request $request, Invoice $invoice, string $format, TableExport $export, InvoiceDocument $document)
     {
         $this->authorizeBilling($request);
+        if ($format !== 'csv') {
+            return $document->download($invoice, $format);
+        }
         $invoice->load('items');
         $money = fn ($cents) => number_format($cents / 100, 2, '.', '');
         $rows = $invoice->items->map(fn ($item) => [$item->description, $money($item->amount_cents), $item->gst_rate.'%'])->all();
@@ -136,14 +142,19 @@ class InvoiceController extends Controller
             $locked = Invoice::whereKey($invoice->id)->lockForUpdate()->firstOrFail();
             $changes = match ([$locked->status, $data['decision']]) {
                 ['draft', 'approved'] => ['approved_by' => $request->user()->id, 'approved_at' => now()],
-                ['approved', 'paid'] => ['paid_at' => now()],
-                // Undo a payment recorded in error.
-                ['paid', 'approved'] => ['paid_at' => null],
+                // Marking paid records a payment for whatever is still owed, so the balance and payments agree.
+                ['approved', 'paid'] => ['paid_at' => Organisation::today()],
                 // An issued invoice keeps its number when voided; its time and expenses return to unbilled.
                 ['draft', 'void'], ['approved', 'void'] => ['voided_at' => now()],
                 default => abort(409, $locked->status === 'paid' && $data['decision'] === 'void'
-                    ? 'Mark the invoice unpaid before voiding it.' : 'That invoice transition is unavailable.'),
+                    ? 'Remove its payments before voiding a paid invoice.' : 'That invoice transition is unavailable.'),
             };
+            if ($data['decision'] === 'void' && $locked->payments()->exists()) {
+                abort(409, 'Remove its payments before voiding this invoice.');
+            }
+            if ($data['decision'] === 'paid' && ($balance = $locked->load('items', 'payments')->balanceCents()) > 0) {
+                $locked->payments()->create(['paid_on' => Organisation::today(), 'amount_cents' => $balance, 'reference' => 'Marked paid']);
+            }
             $locked->update($changes + ['status' => $data['decision']]);
 
             if ($data['decision'] === 'void') {
@@ -153,6 +164,49 @@ class InvoiceController extends Controller
         }, 3);
 
         return redirect()->route('invoices.show', $invoice)->with('notice', 'Invoice updated.');
+    }
+
+    public function addPayment(Request $request, Invoice $invoice)
+    {
+        $this->authorizeBilling($request);
+        $data = $request->validate([
+            'paid_on' => 'required|date_format:Y-m-d|before_or_equal:'.Organisation::today(),
+            'amount' => 'required|numeric|decimal:0,2|between:0.01,9999999999.99',
+            'reference' => 'nullable|string|max:255',
+        ]);
+        $settled = DB::transaction(function () use ($invoice, $data) {
+            $locked = Invoice::whereKey($invoice->id)->lockForUpdate()->firstOrFail()->load('items', 'payments');
+            abort_unless($locked->status === 'approved', 409, 'Record payments against approved, unpaid invoices.');
+            $cents = (int) round((float) $data['amount'] * 100);
+            $balance = $locked->balanceCents();
+            if ($cents > $balance) {
+                throw ValidationException::withMessages(['amount' => 'That is more than the $'.number_format($balance / 100, 2).' still owing.']);
+            }
+            $locked->payments()->create(['paid_on' => $data['paid_on'], 'amount_cents' => $cents, 'reference' => $data['reference'] ?? null]);
+            if ($cents === $balance) {
+                $locked->update(['status' => 'paid', 'paid_at' => $data['paid_on']]);
+            }
+
+            return $cents === $balance;
+        }, 3);
+
+        return redirect()->route('invoices.show', $invoice)->with('notice', $settled ? 'Payment recorded. The invoice is paid.' : 'Payment recorded.');
+    }
+
+    public function deletePayment(Request $request, Invoice $invoice, InvoicePayment $payment)
+    {
+        $this->authorizeBilling($request);
+        abort_unless($payment->invoice_id === $invoice->id, 404);
+        DB::transaction(function () use ($invoice, $payment) {
+            $locked = Invoice::whereKey($invoice->id)->lockForUpdate()->firstOrFail();
+            abort_unless(in_array($locked->status, ['approved', 'paid'], true), 409, 'Payments on this invoice cannot be changed.');
+            $payment->delete();
+            if ($locked->status === 'paid') {
+                $locked->update(['status' => 'approved', 'paid_at' => null]);
+            }
+        }, 3);
+
+        return redirect()->route('invoices.show', $invoice)->with('notice', 'Payment removed.');
     }
 
     private function dateRules(): array

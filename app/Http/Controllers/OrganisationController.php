@@ -64,6 +64,7 @@ class OrganisationController extends Controller
                 }
             }],
             'address' => 'nullable|string|max:500',
+            'payment_instructions' => 'nullable|string|max:1000',
             'timezone' => ['required', Rule::in(timezone_identifiers_list())],
         ]);
         Organisation::current()->update($data);

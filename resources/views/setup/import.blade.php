@@ -37,4 +37,24 @@
         <script src="{{ asset('workflowmax-import.js') }}" defer></script>
     @endif
 </section>
+
+@if($organisation->name)
+<section class="panel padded form-panel">
+    <h2>Reset imported data</h2>
+    <p>Remove {{ $organisation->name }}’s clients, contacts, jobs, tasks, timesheets, imported time, expenses and receipts, invoices, payments and custom fields, so an export can be imported from scratch. Accounts, team members, pay rates, leave, settings and document templates are kept.</p>
+    @if($resetBlocker)
+        <p class="errors">{{ $resetBlocker }}</p>
+    @else
+        <form class="form-stack" method="post" action="{{ route('setup.reset') }}" onsubmit="return confirm('Permanently remove these records?')">
+            @csrf
+            <p>{{ $sqlite ? 'A copy of the database is saved to the backup folder first.' : 'Take a database backup before continuing. This cannot be undone from WorkflowCraft.' }}</p>
+            @unless($sqlite)
+                <label class="check"><input type="checkbox" name="backed_up" value="1" required> I have a current database backup</label>
+            @endunless
+            <label>Type <strong>{{ $organisation->name }}</strong> to confirm <input name="confirm" autocomplete="off" required></label>
+            <div><button class="button subdued">Reset imported data</button></div>
+        </form>
+    @endif
+</section>
+@endif
 @endsection

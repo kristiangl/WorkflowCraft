@@ -34,8 +34,18 @@ Route::middleware(['auth', SelectOrganisation::class])->group(function () {
     Route::post('/organisations/memberships/{membership}/accept', [OrganisationController::class, 'accept'])->name('organisations.accept');
     Route::get('/', [JobController::class, 'dashboard'])->name('dashboard');
     Route::get('/dashboard/tv', [JobController::class, 'wallboard'])->name('wallboard');
-    Route::get('/clients', [ClientController::class, 'index'])->name('clients.index');
-    Route::get('/clients/{client}', [ClientController::class, 'show'])->name('clients.show');
+    Route::prefix('clients')->name('clients.')->controller(ClientController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::post('/', 'store')->name('store');
+        Route::get('/{client}', 'show')->name('show');
+        Route::put('/{client}', 'update')->name('update');
+        Route::post('/{client}/contacts', 'saveContact')->name('contacts.store');
+        Route::put('/{client}/contacts/{contact}', 'saveContact')->name('contacts.update');
+        Route::delete('/{client}/contacts/{contact}', 'deleteContact')->name('contacts.delete');
+        Route::post('/{client}/addresses', 'saveAddress')->name('addresses.store');
+        Route::put('/{client}/addresses/{address}', 'saveAddress')->name('addresses.update');
+        Route::delete('/{client}/addresses/{address}', 'deleteAddress')->name('addresses.delete');
+    });
     Route::get('/jobs', [JobController::class, 'index'])->name('jobs.index');
     Route::get('/jobs/create', [JobController::class, 'create'])->name('jobs.create');
     Route::post('/jobs', [JobController::class, 'store'])->name('jobs.store');
@@ -61,6 +71,8 @@ Route::middleware(['auth', SelectOrganisation::class])->group(function () {
         Route::get('/{invoice}/export/{format}', 'export')->whereIn('format', ['csv', 'pdf', 'docx'])->name('export');
         Route::patch('/{invoice}/tax', 'tax')->name('tax');
         Route::post('/{invoice}/status', 'transition')->name('transition');
+        Route::post('/{invoice}/payments', 'addPayment')->name('payments.store');
+        Route::delete('/{invoice}/payments/{payment}', 'deletePayment')->name('payments.delete');
     });
 
     Route::get('/tasks', [TaskController::class, 'index'])->name('tasks.index');
@@ -121,6 +133,7 @@ Route::middleware(['auth', SelectOrganisation::class])->group(function () {
         Route::get('/import', 'importPage')->name('import-page');
         Route::post('/import/preview', 'preview')->middleware('throttle:10,1')->name('preview');
         Route::post('/import', 'import')->middleware('throttle:5,1')->name('import');
+        Route::post('/import/reset', 'reset')->middleware('password.confirm')->name('reset');
         Route::get('/import/time', 'timeImportPage')->name('time-import-page');
         Route::post('/import/time/preview', 'timePreview')->middleware('throttle:10,1')->name('time-preview');
         Route::post('/import/time', 'timeImport')->middleware('throttle:5,1')->name('time-import');

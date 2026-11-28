@@ -70,7 +70,11 @@ class ReviewSafeguardsTest extends TestCase
         $this->post(route('invoices.transition', $invoice), ['decision' => 'approved'])->assertRedirect();
         $this->post(route('invoices.transition', $invoice), ['decision' => 'paid'])->assertRedirect();
         $this->post(route('invoices.transition', $invoice), ['decision' => 'void'])->assertConflict();
-        $this->post(route('invoices.transition', $invoice), ['decision' => 'approved'])->assertRedirect();
+        // Marking paid recorded a payment for the balance; removing it reopens the invoice.
+        $payment = $invoice->payments()->sole();
+        $this->assertSame(22000, $payment->amount_cents);
+        $this->delete(route('invoices.payments.delete', [$invoice, $payment]))->assertRedirect();
+        $this->assertSame('approved', $invoice->fresh()->status);
         $this->assertNull($invoice->fresh()->paid_at);
         $this->post(route('invoices.transition', $invoice), ['decision' => 'void'])->assertRedirect();
         $this->assertSame('void', $invoice->fresh()->status);

@@ -1,0 +1,161 @@
+<?php
+
+namespace App\Services;
+
+use App\Models\DocumentTemplate;
+use App\Models\Invoice;
+use App\Models\Organisation;
+use Barryvdh\DomPDF\Facade\Pdf;
+use PhpOffice\PhpWord\IOFactory;
+use PhpOffice\PhpWord\PhpWord;
+use PhpOffice\PhpWord\Settings;
+
+/** The client-facing invoice as a PDF or Word document. */
+class InvoiceDocument
+{
+    public function download(Invoice $invoice, string $format)
+    {
+        $data = $this->data($invoice);
+
+        if ($format === 'pdf') {
+            return Pdf::loadView('exports.invoice', $data)->setOption(['isRemoteEnabled' => false])
+                ->download($invoice->number().'.pdf')->header('Cache-Control', 'no-store, private');
+        }
+
+        return response()->streamDownload(fn () => $this->word($data), $invoice->number().'.docx', [
+            'Content-Type' => 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'Cache-Control' => 'no-store, private',
+        ]);
+    }
+
+    public function data(Invoice $invoice): array
+    {
+        $invoice->loadMissing('items', 'payments', 'job.client.addresses', 'job.contact');
+        $template = DocumentTemplate::where('kind', 'invoice')->first();
+        $client = $invoice->job?->client;
+        $address = $client?->addresses->firstWhere('type', 'postal') ?? $client?->addresses->firstWhere('type', 'physical');
+        $totals = $invoice->totals();
+        $paid = (int) $invoice->payments->sum('amount_cents');
+        $tags = ['{title}' => $invoice->title(), '{organisation}' => $invoice->organisation_name, '{reference}' => $invoice->number()];
+
+        return [
+            'invoice' => $invoice,
+            'title' => strtr($template?->title ?: $invoice->title(), $tags),
+            'colour' => $template?->colour ?? '101C2D',
+            'footer' => strtr($template?->footer ?? '', $tags),
+            'abn' => self::formatAbn($invoice->organisation_abn),
+            'clientAbn' => self::formatAbn($client?->abn),
+            'billTo' => array_values(array_filter([
+                $invoice->client_name,
+                $invoice->job?->contact ? 'Attention: '.$invoice->job->contact->name : null,
+                $address?->formatted(),
+            ])),
+            'meta' => array_filter([
+                'Invoice number' => $invoice->number(),
+                'Invoice date' => $invoice->invoice_date->format('j F Y'),
+                'Due date' => $invoice->due_date->format('j F Y'),
+                'Job' => $invoice->job ? $invoice->job->job_number.' · '.$invoice->job->name : null,
+                'Your reference' => $invoice->job?->client_order_number,
+            ]),
+            'status' => match ($invoice->status) {
+                'draft' => 'Draft',
+                'void' => 'Void',
+                'paid' => 'Paid',
+                default => null,
+            },
+            'totals' => $totals,
+            'paid' => $paid,
+            'balance' => $invoice->status === 'void' ? 0 : $totals['total'] - $paid,
+            'paymentInstructions' => Organisation::current()->payment_instructions,
+        ];
+    }
+
+    public static function money(int $cents): string
+    {
+        return ($cents < 0 ? '-' : '').'$'.number_format(abs($cents) / 100, 2);
+    }
+
+    public static function formatAbn(?string $abn): ?string
+    {
+        return $abn && strlen($abn) === 11 ? substr($abn, 0, 2).' '.trim(chunk_split(substr($abn, 2), 3, ' ')) : $abn;
+    }
+
+    private function word(array $data): void
+    {
+        Settings::setOutputEscapingEnabled(true);
+        $invoice = $data['invoice'];
+        $document = new PhpWord;
+        $document->setDefaultFontName('Arial');
+        $document->setDefaultFontSize(10);
+        $section = $document->addSection();
+        $section->addText($invoice->organisation_name, ['bold' => true, 'size' => 14]);
+        foreach (array_filter([$data['abn'] ? 'ABN '.$data['abn'] : null, $invoice->organisation_address]) as $line) {
+            foreach (preg_split('/\R/u', $line) as $part) {
+                $section->addText($part);
+            }
+        }
+        $section->addTextBreak();
+        $section->addText(mb_strtoupper($data['title']).($data['status'] ? ' · '.mb_strtoupper($data['status']) : ''), ['bold' => true, 'size' => 20, 'color' => $data['colour']]);
+
+        $header = $section->addTable(['cellMargin' => 40]);
+        $header->addRow();
+        $left = $header->addCell(4800);
+        $left->addText('Bill to', ['bold' => true, 'color' => '667085']);
+        foreach ($data['billTo'] as $line) {
+            $left->addText($line);
+        }
+        if ($data['clientAbn']) {
+            $left->addText('ABN '.$data['clientAbn']);
+        }
+        $right = $header->addCell(4800);
+        foreach ($data['meta'] as $label => $value) {
+            $right->addText($label.': '.$value);
+        }
+        if ($invoice->description) {
+            $section->addTextBreak();
+            foreach (preg_split('/\R/u', $invoice->description) as $line) {
+                $section->addText($line);
+            }
+        }
+        $section->addTextBreak();
+
+        $table = $section->addTable(['borderSize' => 4, 'borderColor' => 'DEE7EB', 'cellMargin' => 70]);
+        $table->addRow(null, ['tblHeader' => true]);
+        foreach (['Description' => 6200, 'GST' => 1100, 'Amount' => 2000] as $heading => $width) {
+            $table->addCell($width, ['bgColor' => $data['colour']])->addText($heading, ['bold' => true, 'color' => 'FFFFFF']);
+        }
+        foreach ($invoice->items as $item) {
+            $table->addRow();
+            $table->addCell(6200)->addText($item->description);
+            $table->addCell(1100)->addText($item->gst_rate ? $item->gst_rate.'%' : 'GST free');
+            $table->addCell(2000)->addText(self::money($item->amount_cents), [], ['alignment' => 'right']);
+        }
+        $rows = ['Subtotal (ex GST)' => $data['totals']['subtotal'], 'GST' => $data['totals']['gst'], 'Total (AUD)' => $data['totals']['total']];
+        if ($data['paid']) {
+            $rows['Paid'] = -$data['paid'];
+        }
+        if ($invoice->status !== 'void') {
+            $rows['Balance due'] = $data['balance'];
+        }
+        foreach ($rows as $label => $cents) {
+            $table->addRow();
+            $table->addCell(6200);
+            $table->addCell(1100)->addText($label, ['bold' => true]);
+            $table->addCell(2000)->addText(self::money($cents), ['bold' => true], ['alignment' => 'right']);
+        }
+        if ($data['paymentInstructions'] && $invoice->status !== 'void') {
+            $section->addTextBreak();
+            $section->addText('How to pay', ['bold' => true]);
+            foreach (preg_split('/\R/u', $data['paymentInstructions']) as $line) {
+                $section->addText($line);
+            }
+        }
+        if ($data['footer'] !== '') {
+            $section->addTextBreak();
+            foreach (preg_split('/\R/u', $data['footer']) as $line) {
+                $section->addText($line, ['color' => '667085']);
+            }
+        }
+
+        IOFactory::createWriter($document, 'Word2007')->save('php://output');
+    }
+}

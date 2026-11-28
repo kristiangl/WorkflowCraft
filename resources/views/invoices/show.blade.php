@@ -8,17 +8,17 @@
     <div class="actions">
         <a class="button subdued" href="{{ route('invoices.export', [$invoice, 'pdf']) }}">{{ $invoice->title() }} PDF</a>
         <a class="button subdued" href="{{ route('invoices.export', [$invoice, 'docx']) }}">{{ $invoice->title() }} Word</a>
-        @if(in_array($invoice->status, ['draft', 'approved', 'paid']))
+        @if(in_array($invoice->status, ['draft', 'approved']))
             <form method="post" action="{{ route('invoices.transition', $invoice) }}" class="actions">
                 @csrf
                 @if($invoice->status === 'draft')
                     <button class="button primary" name="decision" value="approved">Approve invoice</button>
                     <button class="button subdued" name="decision" value="void">Void draft</button>
                 @elseif($invoice->status === 'approved')
-                    <button class="button primary" name="decision" value="paid">Mark paid</button>
-                    <button class="button subdued" name="decision" value="void" onclick="return confirm('Void this invoice? Its time and expenses return to unbilled and the number is not reused.')">Void invoice</button>
-                @else
-                    <button class="button subdued" name="decision" value="approved">Mark unpaid</button>
+                    <button class="button primary" name="decision" value="paid">Mark paid in full</button>
+                    @if($invoice->payments->isEmpty())
+                        <button class="button subdued" name="decision" value="void" onclick="return confirm('Void this invoice? Its time and expenses return to unbilled and the number is not reused.')">Void invoice</button>
+                    @endif
                 @endif
             </form>
         @endif
@@ -63,14 +63,33 @@
         @endforeach
     </dl></div>
 </section>
-@if($invoice->payments->isNotEmpty())
-    <section class="panel">
-        <div class="panel-heading"><h2>Payments</h2></div>
-        <div class="table-wrap"><table><thead><tr><th scope="col">Date</th><th scope="col">Amount</th><th scope="col">Reference</th></tr></thead><tbody>
-        @foreach($invoice->payments as $payment)
-            <tr><td>{{ $payment->paid_on->format('j M Y') }}</td><td>${{ number_format($payment->amount_cents / 100, 2) }}</td><td>{{ $payment->reference }}</td></tr>
-        @endforeach
-        </tbody></table></div>
-    </section>
+@if($invoice->payments->isNotEmpty() || $invoice->status === 'approved')
+    <div class="detail-grid">
+        <section class="panel">
+            <div class="panel-heading"><h2>Payments</h2></div>
+            <div class="table-wrap"><table><thead><tr><th scope="col">Date</th><th scope="col">Amount</th><th scope="col">Reference</th><th scope="col"><span class="sr-only">Actions</span></th></tr></thead><tbody>
+            @forelse($invoice->payments as $payment)
+                <tr><td>{{ $payment->paid_on->format('j M Y') }}</td><td>${{ number_format($payment->amount_cents / 100, 2) }}</td><td>{{ $payment->reference }}</td>
+                    <td>@if(in_array($invoice->status, ['approved', 'paid']))<form method="post" action="{{ route('invoices.payments.delete', [$invoice, $payment]) }}" onsubmit="return confirm('Remove this payment?')">@csrf @method('DELETE')<button class="button subdued">Remove</button></form>@endif</td></tr>
+            @empty
+                <tr><td colspan="4">No payments yet.</td></tr>
+            @endforelse
+            </tbody></table></div>
+        </section>
+        @if($invoice->status === 'approved')
+            <section class="panel padded">
+                <h2>Record a payment</h2>
+                <form class="form-stack" method="post" action="{{ route('invoices.payments.store', $invoice) }}">
+                    @csrf
+                    <div class="form-grid">
+                        <label>Date received <input type="date" name="paid_on" value="{{ old('paid_on', \App\Models\Organisation::today()) }}" max="{{ \App\Models\Organisation::today() }}" required></label>
+                        <label>Amount (AUD) <input type="number" name="amount" step="0.01" min="0.01" value="{{ old('amount', number_format($invoice->balanceCents() / 100, 2, '.', '')) }}" required></label>
+                    </div>
+                    <label>Reference <input name="reference" value="{{ old('reference') }}" maxlength="255" placeholder="e.g. bank transfer reference"></label>
+                    <div><button class="button primary">Record payment</button></div>
+                </form>
+            </section>
+        @endif
+    </div>
 @endif
 @endsection

@@ -3,8 +3,9 @@
 WorkflowCraft is a self-hosted, open-source operations workspace for service businesses.
 
 - Track jobs, task budgets and dated status notes on the dashboard and office wallboard.
+- Keep a client list with contact details, ABN, addresses and contacts. Managers can add and edit clients, contacts and addresses.
 - Log weekly time and submit timesheets and expenses for review. Reviewers set pay multipliers and leave-accrual flags, and can reopen approved weeks that are not invoiced or in a locked payroll period. Reviewers cannot approve their own time, expenses or leave while another reviewer exists.
-- Bill approved time and expenses through a cutoff date, sweep outstanding entries at month end, or create fixed-fee milestone invoices. Drafts reserve source entries and support GST settings per line. Each organisation numbers its invoices in its own sequence. Approved invoices can be voided, which returns their entries to unbilled, and a payment recorded in error can be undone. Exports that include GST are titled “Tax invoice” and show the organisation’s ABN and address.
+- Bill approved time and expenses through a cutoff date, sweep outstanding entries at month end, or create fixed-fee milestone invoices. Drafts reserve source entries and support GST settings per line. Each organisation numbers its invoices in its own sequence. Approved invoices can be voided, which returns their entries to unbilled, and a payment recorded in error can be undone. Record full or part payments against approved invoices; an invoice is paid once its balance reaches zero, and removing a payment reopens it. Invoice PDFs and Word documents are client-ready: they are titled “Tax invoice” when they include GST and show the organisation’s ABN and address, the client’s postal address and contact, the job and order reference, payments received, the balance due and the payment instructions set under **Document templates**.
 - Set each staff member's yearly leave entitlement and ordinary-hours basis. Payroll locking records pro-rata accrual, approved leave usage and snapshotted gross amounts. Payroll summaries cover gross amounts and leave balances. Tax withholding, superannuation and Single Touch Payroll are outside the current payroll workflow.
 - Build organisation-scoped reports from jobs, timesheets, expenses and invoices. Choose columns, dates, status and grouping, then export as CSV, Word or PDF.
 - Brand Word and PDF exports per organisation with invoice, report and payroll title, footer and accent settings.
@@ -150,6 +151,8 @@ The administrator can select a WorkflowMax by BlueRock organisation-export ZIP a
 Add staff on the team page first, using their WorkflowMax email addresses, so their time, team places and allocations can be matched. The import can run again with the same or a newer export. Records already in WorkflowCraft, including those from earlier core-only imports, are matched by WorkflowMax ID, client name, job number or task name. Only missing records and empty fields are added, so changes made in WorkflowCraft are kept. Lead stages and accounting-export settings have no counterpart in WorkflowCraft and are skipped. ZIPs are parsed from temporary uploads and are never extracted into the application directories. The ZIP limit is 20 MiB and the host must allow uploads of that size to use the full limit.
 
 **Import historical time** remains available for importing time on its own.
+
+To import again from scratch, use **Reset imported data** on the import page. It removes the organisation’s clients, contacts, jobs, tasks, timesheets, imported time, expenses and receipts, invoices, payments and custom fields, and keeps accounts, team members, pay rates, leave, settings and document templates. It asks for the password and the organisation name, saves a copy of a SQLite database to the backup folder first, and is unavailable once a payroll period has been locked.
 
 ## Current scope
 

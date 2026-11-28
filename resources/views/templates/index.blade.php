@@ -13,7 +13,8 @@
             <label>Timezone <select name="timezone">@foreach(timezone_identifiers_list() as $zone)<option value="{{ $zone }}" @selected(old('timezone', $organisation->timezone) === $zone)>{{ $zone }}</option>@endforeach</select></label>
         </div>
         <label>Business address <textarea name="address" rows="3" maxlength="500">{{ old('address', $organisation->address) }}</textarea></label>
-        <p class="muted">Invoices show the ABN and address and are titled “Tax invoice” when they include GST. The timezone sets “today” for timesheets, expenses, invoices and payroll.</p>
+        <label>How to pay <textarea name="payment_instructions" rows="4" maxlength="1000" placeholder="e.g. Bank: Example Bank&#10;BSB: 000-000  Account: 12345678&#10;Account name: Your Business Pty Ltd">{{ old('payment_instructions', $organisation->payment_instructions) }}</textarea></label>
+        <p class="muted">Invoices show the ABN, address and payment details, and are titled “Tax invoice” when they include GST. The timezone sets “today” for timesheets, expenses, invoices and payroll.</p>
         <div><button class="button primary">Save organisation details</button></div>
     </form>
 </section>
