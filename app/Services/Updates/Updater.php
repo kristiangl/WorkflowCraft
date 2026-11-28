@@ -82,9 +82,23 @@ class Updater
         }
 
         return Cache::remember($key, now()->addMinutes(10), function () {
-            $response = $this->github()->get(config('updates.api').'/repos/'.config('updates.repository').'/releases/latest');
+            try {
+                $response = $this->github()->get(config('updates.api').'/repos/'.config('updates.repository').'/releases/latest');
+            } catch (\Illuminate\Http\Client\ConnectionException) {
+                throw new RuntimeException('GitHub could not be reached from this server. The host may block outgoing connections; try again shortly or ask your host.');
+            }
+            if (in_array($response->status(), [401, 403], true)) {
+                throw new RuntimeException(config('updates.token')
+                    ? 'GitHub refused the release token in WORKFLOWCRAFT_RELEASE_TOKEN. Check it has read access to '.config('updates.repository').' and has not expired.'
+                    : 'GitHub refused the request, possibly a rate limit. Try again in an hour.');
+            }
+            if ($response->status() === 404) {
+                throw new RuntimeException(config('updates.token')
+                    ? 'No published release was found in '.config('updates.repository').', or the token cannot read it.'
+                    : 'No published release was found. If '.config('updates.repository').' is a private repository, add a read-only GitHub token to .env as WORKFLOWCRAFT_RELEASE_TOKEN.');
+            }
             if (! $response->ok()) {
-                return null;
+                throw new RuntimeException('GitHub answered with an error ('.$response->status().'). Try again shortly.');
             }
             $tag = (string) $response->json('tag_name');
             if (! preg_match('/^v\d+\.\d+\.\d+$/D', $tag)) {

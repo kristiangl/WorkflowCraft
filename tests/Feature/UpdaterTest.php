@@ -131,11 +131,11 @@ class UpdaterTest extends TestCase
         $admin = User::factory()->create(['role' => 'admin']);
         $staff = User::factory()->create(['role' => 'staff']);
         $confirmed = ['auth.password_confirmed_at' => time()];
-        Http::fake(['api.github.com/*' => Http::response(['message' => 'unavailable'], 503)]);
+        Http::fake(['api.github.com/*' => Http::response(['message' => 'Not Found'], 404)]);
 
         $this->actingAs($staff)->withSession($confirmed)->get(route('updates.index'))->assertForbidden();
         $this->actingAs($admin)->withSession($confirmed)->get(route('updates.index'))->assertOk()
-            ->assertSee('GitHub could not be reached');
+            ->assertSee('If kristiangl/WorkflowCraft is a private repository, add a read-only GitHub token');
         $this->get(route('dashboard'))->assertSee(route('updates.index'));
 
         $this->post(route('organisations.create'), ['name' => 'Second workspace'])->assertRedirect();

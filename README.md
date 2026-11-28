@@ -79,6 +79,8 @@ Administrators of the installation’s first organisation can open **Updates** i
 3. Enter maintenance mode, snapshot the SQLite database, move `.env`, `storage/` and the database into the new release and swap the folders.
 4. The first request served by the new version runs the database migrations and leaves maintenance mode. If a migration fails, the previous version and database snapshot are restored automatically and the page explains what happened.
 
+When the release repository is private, create a GitHub fine-grained personal access token limited to that repository with read-only **Contents** access, and add it to the installation’s `.env` as `WORKFLOWCRAFT_RELEASE_TOKEN=…`. If the installation caches its configuration (installations updated from the command line do), run `php artisan config:cache` afterwards.
+
 Each update keeps the previous application folder and database snapshot under `workflowcraft-backups` beside the application directory, or `WORKFLOWCRAFT_BACKUP_PATH`. Delete old backups when you no longer need them. In-app updates need PHP sodium and ZIP, a SQLite database, and write access to the application directory and its parent. MySQL, MariaDB and Git-checkout installations keep using the command-line updaters. An installation reaches the in-app updater by updating to the first release that includes it from the command line once.
 
 If the site stays unavailable after an update, open the newest backup folder in the host’s file manager. Rename the live application directory out of the way, move the backup’s `application` folder into its place and copy the backup’s `database.sqlite` over `database/database.sqlite`.

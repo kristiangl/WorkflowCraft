@@ -13,12 +13,18 @@ class UpdateController extends Controller
     public function index(Request $request, Updater $updater)
     {
         $this->authorizeInstallationAdmin($request);
+        $checkFailed = null;
         try {
             $latest = $updater->latest();
-            $checkFailed = $latest === null;
+            if ($latest === null) {
+                $checkFailed = 'GitHub did not return a usable release. Releases must be tagged like v1.2.3.';
+            }
+        } catch (RuntimeException $exception) {
+            $latest = null;
+            $checkFailed = $exception->getMessage();
         } catch (Throwable) {
             $latest = null;
-            $checkFailed = true;
+            $checkFailed = 'The release check failed. Try again shortly.';
         }
 
         return view('updates.index', [

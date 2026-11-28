@@ -17,7 +17,7 @@
     <section class="panel padded">
         <h2>Latest release</h2>
         @if($checkFailed)
-            <p>GitHub could not be reached. Try again shortly.</p>
+            <p>{{ $checkFailed }}</p>
         @elseif(! $latest['newer'])
             <p>{{ $current }} is the latest release.</p>
         @else
