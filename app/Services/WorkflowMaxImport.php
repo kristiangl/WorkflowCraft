@@ -23,6 +23,7 @@ use Brick\Math\RoundingMode;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
 use InvalidArgumentException;
 use Throwable;
@@ -89,6 +90,8 @@ class WorkflowMaxImport
     private array $staffSummary = [];
 
     private ?array $timesheetRows = null;
+
+    private ?string $unusablePassword = null;
 
     private int $importer;
 
@@ -193,11 +196,17 @@ class WorkflowMaxImport
     {
         $members = User::everInCurrentOrganisation()->pluck('id')->flip();
         $this->mapping = [];
-        foreach ($mapping as $sourceId => $userId) {
-            if ($userId !== null && $userId !== '' && ! $members->has((int) $userId)) {
+        foreach ($mapping as $sourceId => $choice) {
+            $choice = (string) ($choice ?? '');
+            if ($choice === 'create') {
+                $this->mapping[(string) $sourceId] = 'create';
+            } elseif ($choice === '' || $choice === 'skip') {
+                $this->mapping[(string) $sourceId] = 'skip';
+            } elseif (ctype_digit($choice) && $members->has((int) $choice)) {
+                $this->mapping[(string) $sourceId] = (int) $choice;
+            } else {
                 throw new InvalidArgumentException('Choose staff from this organisation’s members.');
             }
-            $this->mapping[(string) $sourceId] = $userId === null || $userId === '' ? null : (int) $userId;
         }
         $this->staffSummary = [];
         $organisation = Organisation::whereKey(Organisation::currentId())->lockForUpdate()->firstOrFail();
@@ -247,24 +256,40 @@ class WorkflowMaxImport
         }
         foreach ($rows as $id => $row) {
             $id = (string) $id;
-            $name = trim(($row['First Name'] ?? '').' '.($row['Last Name'] ?? '')) ?: $row['Email'];
+            $email = trim($row['Email']);
+            $name = trim(($row['First Name'] ?? '').' '.($row['Last Name'] ?? '')) ?: $email;
+            $working = $this->flag($row['Is Currently Working'] ?? '1', false) && trim($row['Deleted At'] ?? '') === '';
+            $problem = null;
+            $created = false;
             // A choice made on the import page wins, then a choice saved by an earlier import, then a matching email.
-            if (array_key_exists($id, $this->mapping)) {
-                $user = $this->mapping[$id] === null ? null : $byId->get($this->mapping[$id]);
-                $how = $user ? 'chosen' : 'skipped';
+            $choice = $this->mapping[$id] ?? null;
+            if ($choice === 'create') {
+                [$user, $problem, $created] = $this->createStaff($row, $name, $email, $working, $byEmail);
+                $how = $created ? 'created' : ($user ? 'email' : 'unmatched');
+            } elseif (is_int($choice)) {
+                $user = $byId->get($choice);
+                $how = 'chosen';
+            } elseif (array_key_exists($id, $this->mapping)) {
+                $user = null;
+                $how = 'skipped';
             } elseif (isset($this->refs['staff'][$id]) && $byId->has($this->refs['staff'][$id])) {
                 $user = $byId->get($this->refs['staff'][$id]);
                 $how = 'saved';
             } else {
-                $user = $byEmail->get(mb_strtolower($row['Email']));
+                $user = $byEmail->get(mb_strtolower($email));
                 $how = $user ? 'email' : 'unmatched';
             }
-            $this->staffSummary[] = ['source_id' => $id, 'name' => $name, 'email' => $row['Email'], 'entries' => $entries[$id] ?? 0,
-                'user_id' => $user?->id, 'how' => $how];
+            $this->staffSummary[] = [
+                'source_id' => $id, 'name' => $name, 'email' => $email, 'entries' => $entries[$id] ?? 0, 'working' => $working,
+                'action' => $choice === 'create' && ! $problem ? 'create' : ($user ? 'assign' : 'skip'),
+                'user_id' => $created ? null : $user?->id, 'how' => $how, 'problem' => $problem,
+            ];
             if (! $user) {
                 $this->count('staff', 'skipped');
-                if ($how === 'unmatched') {
-                    $this->warnings[] = "{$name} ({$row['Email']}) does not match a member. Choose who they are below, or add them on the team page; until then their time, team places and allocations are skipped.";
+                if ($problem) {
+                    $this->warnings[] = "{$name}: {$problem}";
+                } elseif ($how === 'unmatched') {
+                    $this->warnings[] = 'Some WorkflowMax staff do not match a member. Assign or create them in the staff list; until then their time, team places and allocations are skipped.';
                 } elseif (isset($this->refs['staff'][$id])) {
                     ExternalReference::where('source', self::SOURCE)->where('source_type', 'staff')->where('source_id', $id)->delete();
                     unset($this->refs['staff'][$id]);
@@ -273,6 +298,10 @@ class WorkflowMaxImport
             }
             $this->link('staff', $id, $user);
             $this->staff[$id] = ['id' => $user->id, 'name' => $name];
+            if ($created) {
+                $this->count('staff', 'created');
+                continue;
+            }
             $rate = $this->decimal($row['Base Rate'] ?? '');
             $membership = OrganisationMembership::where('organisation_id', Organisation::currentId())->where('user_id', $user->id)->first();
             if ($membership && $rate !== null && (float) $membership->base_pay_rate === 0.0 && (float) $rate > 0) {
@@ -282,6 +311,40 @@ class WorkflowMaxImport
                 $this->count('staff', 'matched');
             }
         }
+    }
+
+    /**
+     * Create a staff account and membership for a WorkflowMax staff member. They set a password with
+     * "Forgot password". People WorkflowMax lists as no longer working are added with access suspended.
+     *
+     * @return array{0: ?User, 1: ?string, 2: bool} the user, a reason it could not be created, and whether it was created
+     */
+    private function createStaff(array $row, string $name, string $email, bool $working, $byEmail): array
+    {
+        if (! filter_var($email, FILTER_VALIDATE_EMAIL) || mb_strlen($email) > 255) {
+            return [null, 'WorkflowMax has no valid email address for them, so no account can be created. Assign them to a member instead.', false];
+        }
+        if ($member = $byEmail->get(mb_strtolower($email))) {
+            return [$member, null, false];
+        }
+        if (User::whereRaw('LOWER(email) = ?', [mb_strtolower($email)])->exists()) {
+            return [null, 'An account with this email already belongs to another organisation. Invite it from the team page, then assign them here.', false];
+        }
+
+        // Nobody knows this password; staff set their own with "Forgot password". Hashing one random secret per
+        // run, not one per person, keeps imports of hundreds of staff within PHP's time limit.
+        $this->unusablePassword ??= Hash::make(Str::random(64));
+        $user = new User(['name' => mb_substr($name, 0, 255), 'email' => $email, 'password' => $this->unusablePassword]);
+        $user->role = 'staff';
+        $user->is_active = true;
+        $user->save();
+        $rate = $this->decimal($row['Base Rate'] ?? '');
+        $user->memberships()->create([
+            'organisation_id' => Organisation::currentId(), 'role' => 'staff', 'base_pay_rate' => $rate !== null && (float) $rate > 0 ? $rate : 0,
+            'accepted_at' => now(), 'suspended_at' => $working ? null : now(),
+        ]);
+
+        return [$user, null, true];
     }
 
     private function importCustomFields(array $rows): array

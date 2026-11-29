@@ -264,7 +264,7 @@ class SetupController extends Controller
     /** @return array<string, string> WorkflowMax staff ID → member ID, '' to skip */
     private function staffMapping(Request $request): array
     {
-        $data = $request->validate(['staff' => 'nullable|array|max:500', 'staff.*' => 'nullable|integer']);
+        $data = $request->validate(['staff' => 'nullable|array|max:5000', 'staff.*' => ['nullable', 'regex:/^(?:\d{1,18}|create|skip)$/D']]);
 
         return array_map(fn ($value) => (string) ($value ?? ''), $data['staff'] ?? []);
     }

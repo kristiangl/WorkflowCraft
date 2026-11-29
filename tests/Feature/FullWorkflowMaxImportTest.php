@@ -124,4 +124,42 @@ class FullWorkflowMaxImportTest extends TestCase
         $this->post(route('setup.import'), $input + ['staff' => ['u1' => '']], $json)->assertOk();
         $this->post(route('setup.preview'), $input, $json)->assertOk()->assertJson(['staff' => [['how' => 'unmatched']]]);
     }
+
+    public function test_staff_can_be_created_assigned_or_skipped_in_bulk(): void
+    {
+        Organisation::whereKey(1)->update(['name' => 'Example studio']);
+        $admin = User::factory()->create(['role' => 'admin', 'email' => 'owner@personal.test']);
+        $elsewhere = User::factory()->make(['email' => 'taken@example.test']);
+        $elsewhere->save(); // An account in another organisation, not a member here.
+        $staff = "Id,First Name,Last Name,Email,Base Rate,Is Currently Working,Deleted At\n"
+            ."u1,Sam,Jones,sam@example.test,=\"45\",=\"1\",\n"
+            ."u2,Former,Staffer,former@example.test,=\"30\",=\"0\",\n"
+            ."u3,Taken,Email,taken@example.test,,=\"1\",\n"
+            ."u4,No,Email,,,=\"1\",\n";
+        $input = ['archive' => UploadedFile::fake()->createWithContent('export.zip', $this->export(['staff' => $staff]))];
+        $json = ['Accept' => 'application/json'];
+        $all = ['u1' => 'create', 'u2' => 'create', 'u3' => 'create', 'u4' => 'create'];
+
+        $preview = $this->actingAs($admin)->post(route('setup.preview'), $input + ['staff' => $all], $json)->assertOk();
+        $this->assertSame(['created' => 2, 'skipped' => 2], $preview->json('counts.staff'));
+        $rows = collect($preview->json('staff'))->keyBy('source_id');
+        $this->assertSame('create', $rows['u1']['action']);
+        $this->assertFalse($rows['u2']['working']);
+        $this->assertStringContainsString('another organisation', $rows['u3']['problem']);
+        $this->assertStringContainsString('no valid email', $rows['u4']['problem']);
+        $this->assertDatabaseMissing('users', ['email' => 'sam@example.test']);
+        $this->post(route('setup.preview'), $input + ['staff' => ['u1' => 'everyone']], $json)->assertUnprocessable();
+
+        $this->post(route('setup.import'), $input + ['staff' => $all], $json)->assertOk();
+        $sam = User::whereEmail('sam@example.test')->sole();
+        $membership = $sam->memberships()->sole();
+        $this->assertSame(['staff', '45.00', null], [$membership->role, $membership->base_pay_rate, $membership->suspended_at]);
+        $this->assertNotNull(User::whereEmail('former@example.test')->sole()->memberships()->sole()->suspended_at);
+        $this->assertSame($sam->id, HistoricalTimeEntry::sole()->user_id);
+        $this->assertSame(0, $elsewhere->memberships()->count());
+
+        // A later import reuses the saved accounts without creating them again.
+        $this->post(route('setup.preview'), $input, $json)->assertOk()->assertJson(['counts' => ['staff' => ['matched' => 2, 'skipped' => 2]]]);
+        $this->assertSame(1, User::whereEmail('sam@example.test')->count());
+    }
 }

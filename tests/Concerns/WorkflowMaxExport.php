@@ -7,7 +7,8 @@ use ZipArchive;
 /** A small, made-up WorkflowMax organisation export that touches every imported file. */
 trait WorkflowMaxExport
 {
-    protected function export(): string
+    /** @param array<string, string> $replace CSV files to replace or add, keyed by name without .csv */
+    protected function export(array $replace = []): string
     {
         $files = [
             'clients' => "Id,Name,Email,Phone,ABN/WPN,Zero Rated GST,TFN\nc1,Example client,accounts@client.test,08 9000 0000,51 824 753 556,=\"1\",\n",
@@ -48,6 +49,7 @@ trait WorkflowMaxExport
             'job_timesheets' => "Id,Job No,Task Name,Staff,Date (DD/MM/YYYY),Time (Duration),Note,Billable\ne1,j1,a1,u1,2024-01-03,=\"60\",Drafting,=\"1\"\n",
             'lead_stages' => "Id,Name\nl1,Lead\n",
         ];
+        $files = array_replace($files, $replace);
         $path = tempnam(sys_get_temp_dir(), 'workflowcraft-full-import-');
         $archive = new ZipArchive;
         $archive->open($path, ZipArchive::OVERWRITE);

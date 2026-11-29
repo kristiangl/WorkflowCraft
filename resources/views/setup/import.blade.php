@@ -23,7 +23,7 @@
         @if($organisation->workflowmax_imported_at)
             <p>An export was imported before. Importing again adds anything missing and leaves existing records and your edits unchanged.</p>
         @endif
-        <p>Add staff on the team page first, using the same email addresses as in WorkflowMax, so their time and job allocations can be matched.</p>
+        <p>After previewing, choose for each WorkflowMax staff member whether to assign them to an existing member, create a staff account, or leave them out.</p>
         <form class="form-stack" method="post" enctype="multipart/form-data" action="{{ route('setup.preview') }}" data-import-form data-import-url="{{ route('setup.import') }}">
             @csrf
             <label>Export ZIP <input id="archive" type="file" name="archive" accept=".zip,application/zip" required></label>

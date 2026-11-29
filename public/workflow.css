@@ -278,3 +278,13 @@ dd { margin: 6px 0 0; font-weight: 720; font-size: 14px; }
 .payroll-entitlements { margin-top: 20px; }
 .staff-map { border: 1px solid var(--line); border-radius: 8px; padding: 14px 16px; }
 .staff-map legend { font-weight: 700; padding: 0 6px; }
+.staff-map-tools { margin: 12px 0; align-items: center; }
+.staff-map-tools input[type=search] { min-width: 220px; }
+.staff-map-action { min-width: 220px; }
+.staff-map-action select, .staff-map-action input { margin-bottom: 4px; }
+.staff-map-problem { display: block; color: #8b253e; }
+.staff-map td small { display: block; }
+.staff-map .table-wrap { max-height: 560px; overflow-y: auto; }
+.staff-map thead th { position: sticky; top: 0; z-index: 1; }
+.staff-map input[type=checkbox] { width: 17px; min-height: 17px; padding: 0; accent-color: var(--action); }
+.staff-map td, .staff-map th { padding-top: 8px; padding-bottom: 8px; }
