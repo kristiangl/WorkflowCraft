@@ -334,6 +334,7 @@ class Updater
             }
 
             @unlink($file);
+            $this->clearCompiledViews();
             $this->writeResult(['status' => 'completed', 'from' => $pending['from'], 'to' => $pending['to'],
                 'backup' => $pending['backup'], 'finished_at' => now()->toIso8601String()]);
             $this->maintenance(false);
@@ -413,11 +414,23 @@ class Updater
         ReleaseSwap::rename($this->app, $pending['backup'].'/failed-'.$pending['to']);
         ReleaseSwap::rename($pending['previous'], $this->app);
 
+        $this->clearCompiledViews();
         $this->writeResult(['status' => 'rolled_back', 'from' => $pending['from'], 'to' => $pending['to'],
             'backup' => $pending['backup'], 'message' => mb_substr($reason, 0, 2000), 'finished_at' => now()->toIso8601String()]);
         @unlink($this->app.'/storage/framework/down');
         if (function_exists('opcache_reset')) {
             @opcache_reset();
+        }
+    }
+
+    /**
+     * Compiled Blade views travel with storage/ into the other version. Their files are newer than the
+     * release's templates, so Laravel would keep serving the old pages; remove them so they rebuild.
+     */
+    private function clearCompiledViews(): void
+    {
+        foreach (glob($this->app.'/storage/framework/views/*.php') ?: [] as $compiled) {
+            @unlink($compiled);
         }
     }
 

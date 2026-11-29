@@ -29,6 +29,8 @@ class UpdaterTest extends TestCase
         $this->appPath = $this->root.'/app';
         mkdir($this->appPath.'/storage/app/private', 0755, true);
         mkdir($this->appPath.'/database', 0755, true);
+        mkdir($this->appPath.'/storage/framework/views', 0755, true);
+        file_put_contents($this->appPath.'/storage/framework/views/compiled-old-page.php', '<?php // stale');
         file_put_contents($this->appPath.'/.workflowcraft-version', "v0.4.0\n");
         file_put_contents($this->appPath.'/.env', "APP_KEY=keep-me\n");
         file_put_contents($this->appPath.'/storage/app/private/receipt.pdf', 'receipt');
@@ -75,8 +77,10 @@ class UpdaterTest extends TestCase
         $this->assertSame('old-database', file_get_contents($installed['backup'].'/database.sqlite'));
         $this->assertSame([true], $updater->maintenance);
 
+        $this->assertFileExists($this->appPath.'/storage/framework/views/compiled-old-page.php');
         $this->assertSame('completed', $updater->completePending());
         $this->assertSame('completed', $updater->result()['status']);
+        $this->assertFileDoesNotExist($this->appPath.'/storage/framework/views/compiled-old-page.php');
         $this->assertSame([true, false], $updater->maintenance);
         $this->assertNull($updater->completePending());
     }
@@ -90,7 +94,9 @@ class UpdaterTest extends TestCase
         file_put_contents($this->appPath.'/database/database.sqlite', 'half-migrated');
         $updater->failMigration = true;
 
+        file_put_contents($this->appPath.'/storage/framework/views/compiled-new-page.php', '<?php // newer release');
         $this->assertSame('rolled_back', $updater->completePending());
+        $this->assertSame([], glob($this->appPath.'/storage/framework/views/*.php'));
         $this->assertSame("v0.4.0\n", file_get_contents($this->appPath.'/.workflowcraft-version'));
         $this->assertSame('old-database', file_get_contents($this->appPath.'/database/database.sqlite'));
         $this->assertSame("APP_KEY=keep-me\n", file_get_contents($this->appPath.'/.env'));
