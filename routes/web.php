@@ -96,6 +96,9 @@ Route::middleware(['auth', SelectOrganisation::class])->group(function () {
     });
 
     Route::get('/document-templates', [DocumentTemplateController::class, 'index'])->name('templates.index');
+    Route::post('/document-templates/invoice/word', [DocumentTemplateController::class, 'upload'])->name('templates.word.upload');
+    Route::get('/document-templates/invoice/word', [DocumentTemplateController::class, 'download'])->name('templates.word.download');
+    Route::delete('/document-templates/invoice/word', [DocumentTemplateController::class, 'remove'])->name('templates.word.remove');
     Route::put('/document-templates/{kind}', [DocumentTemplateController::class, 'update'])->name('templates.update');
     Route::get('/reports', [ReportController::class, 'index'])->name('reports.index');
     Route::get('/leave', [PayrollController::class, 'leave'])->name('leave.index');

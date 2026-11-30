@@ -694,7 +694,14 @@ class WorkflowMaxImport
                 if (! in_array($rate, [0, 10], true)) {
                     throw new InvalidArgumentException("Invoice {$row['Invoice Number']} has a {$rate}% tax line. WorkflowCraft supports 0% and 10% GST.");
                 }
+                $minutes = $kind === 'task' ? $this->decimal($line['Time'] ?? '') : null;
+                $unit = $this->decimal($kind === 'task' ? ($line['Billable Rate'] ?? '') : ($line['Unit Price'] ?? ''));
                 $invoice->items()->create([
+                    'kind' => $kind, 'job_task_id' => $kind === 'task' ? ($assignments[$line['Job Task Id']] ?? null) : null,
+                    'minutes' => $minutes !== null ? (int) round((float) $minutes) : null,
+                    'quantity' => $kind === 'cost' ? $this->decimal($line['Quantity'] ?? '') : null,
+                    'unit_cents' => $unit !== null ? $this->cents($unit) : null,
+                    'note' => $this->optional($kind === 'task' ? ($line['Invoice Task Description'] ?? '') : ($line['Invoice Cost Notes'] ?? ''), 20000),
                     'description' => mb_substr($kind === 'task'
                         ? $this->taskLine($line, $assignments, $tasks, $jobTaskLabels, $taskNames)
                         : implode(' · ', array_filter([$line['Invoice Cost Description'], $line['Invoice Cost Notes'] ?? '', $this->quantity($line)])), 0, 20000),

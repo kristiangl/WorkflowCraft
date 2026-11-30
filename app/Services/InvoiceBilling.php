@@ -9,6 +9,7 @@ use App\Models\TimesheetEntry;
 use App\Models\User;
 use App\Models\WorkJob;
 use Brick\Math\BigDecimal;
+use Brick\Math\RoundingMode;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -50,7 +51,7 @@ class InvoiceBilling
 
             if ($mode === 'fixed') {
                 $invoice->items()->create([
-                    'description' => $data['milestone'], 'amount_cents' => $this->cents($data['amount']), 'gst_rate' => $data['gst_rate'],
+                    'kind' => 'task', 'description' => $data['milestone'], 'amount_cents' => $this->cents($data['amount']), 'gst_rate' => $data['gst_rate'],
                 ]);
 
                 return $invoice;
@@ -65,6 +66,9 @@ class InvoiceBilling
                     throw ValidationException::withMessages(['cutoff_date' => 'An entry was billed by another request. Preview the cutoff again.']);
                 }
                 $invoice->items()->create([
+                    'kind' => 'time', 'job_task_id' => $entry->job_task_id, 'minutes' => (int) round((float) $entry->hours * 60),
+                    'unit_cents' => $this->cents($entry->is_billable ? (string) BigDecimal::of($entry->billable_rate)->multipliedBy($entry->multiply_billable ? $entry->multiplier : '1')->toScale(2, RoundingMode::HalfUp) : '0'),
+                    'note' => $entry->notes,
                     'timesheet_entry_id' => $entry->id,
                     'description' => $entry->assignment->task->name.' · '.$entry->entry_date->toDateString().' · '.$entry->hours.' h',
                     'amount_cents' => $this->cents($entry->chargeOut()), 'gst_rate' => $data['gst_rate'],
@@ -76,6 +80,7 @@ class InvoiceBilling
                     throw ValidationException::withMessages(['cutoff_date' => 'An expense was billed by another request. Preview the cutoff again.']);
                 }
                 $invoice->items()->create([
+                    'kind' => 'cost', 'quantity' => '1', 'unit_cents' => $this->cents($expense->billable_amount),
                     'job_expense_id' => $expense->id,
                     'description' => $expense->description.' · '.$expense->expense_date->toDateString(),
                     'amount_cents' => $this->cents($expense->billable_amount), 'gst_rate' => $data['gst_rate'],

@@ -18,6 +18,37 @@
         <div><button class="button primary">Save organisation details</button></div>
     </form>
 </section>
+<section class="panel padded form-panel payroll-entitlements">
+    <h2>Invoice Word template</h2>
+    <p>Upload your own invoice layout as a Word document (.docx) with merge fields such as «InvoiceNumber» and «ClientName». WorkflowMax invoice templates work as they are. The Word download of every invoice uses this layout{{ $canPdf ? ', and so do PDFs' : '' }}.</p>
+    @unless($canPdf)
+        <p class="muted">PDFs keep the built-in layout because LibreOffice is not installed on this server. Open the Word download and save it as PDF, or ask your host to install LibreOffice and set WORKFLOWCRAFT_SOFFICE_BIN.</p>
+    @endunless
+    @if($invoiceWord)
+        <p class="notice">A Word template is in use: {{ count($invoiceWord['fields']) }} fields{{ $invoiceWord['regions'] ? ', repeating '.implode(', ', $invoiceWord['regions']).' rows' : '' }}.
+            @if($invoiceWord['unknown']) Not recognised, so they print empty: {{ implode(', ', $invoiceWord['unknown']) }}. @endif</p>
+        <div class="actions">
+            <a class="button subdued" href="{{ route('templates.word.download') }}">Download current template</a>
+            @if($latestInvoice)<a class="button subdued" href="{{ route('invoices.export', [$latestInvoice, 'docx']) }}">Test with {{ $latestInvoice->number() }}</a>@endif
+            <form method="post" action="{{ route('templates.word.remove') }}" onsubmit="return confirm('Stop using the Word template?')">@csrf @method('DELETE')<button class="button subdued">Remove template</button></form>
+        </div>
+    @endif
+    <form class="form-stack" method="post" enctype="multipart/form-data" action="{{ route('templates.word.upload') }}">
+        @csrf
+        <label>{{ $invoiceWord ? 'Replace with' : 'Word template' }} <input type="file" name="template" accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document" required></label>
+        <div><button class="button primary">Upload template</button></div>
+    </form>
+    <details class="task-entry">
+        <summary>Merge fields you can use</summary>
+        <p>In Word, choose Insert → Quick Parts → Field → MergeField and type a field name. Put «TableStart:Task» and «TableEnd:Task» in a table row to repeat that row for each task; the same works for Time, Cost, Item and Payment. Add \b "text" to print text before a value only when it has one, and \@ "d MMM yyyy" to choose a date format.</p>
+        @foreach($catalogue as $group => $fields)
+            <h3>{{ $group }}</h3>
+            <dl class="details-list">
+                @foreach($fields as $field => $description)<div><dt><code>{{ $field }}</code></dt><dd>{{ $description }}</dd></div>@endforeach
+            </dl>
+        @endforeach
+    </details>
+</section>
 @foreach($kinds as $kind => $label)
     @php($template = $templates->get($kind))
     <section class="panel padded form-panel payroll-entitlements">

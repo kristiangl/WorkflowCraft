@@ -5,6 +5,12 @@ namespace App\Services;
 use App\Models\DocumentTemplate;
 use App\Models\Invoice;
 use App\Models\Organisation;
+use App\Services\Templates\DocxMerge;
+use App\Services\Templates\InvoiceTemplateData;
+use App\Services\Templates\WordToPdf;
+use App\Services\Updates\ReleaseSwap;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Barryvdh\DomPDF\Facade\Pdf;
 use PhpOffice\PhpWord\IOFactory;
 use PhpOffice\PhpWord\PhpWord;
@@ -15,6 +21,29 @@ class InvoiceDocument
 {
     public function download(Invoice $invoice, string $format)
     {
+        // An uploaded Word template drives the Word download, and the PDF too when LibreOffice is available.
+        $word = DocumentTemplate::where('kind', 'invoice')->value('docx_path');
+        if ($word && Storage::disk('local')->exists($word)) {
+            $folder = storage_path('app/private/tmp/'.Str::random(16));
+            mkdir($folder, 0700, true);
+            $docx = $folder.'/'.preg_replace('/[^A-Za-z0-9._-]+/', '-', $invoice->number()).'.docx';
+            $merge = app(InvoiceTemplateData::class)->build($invoice);
+            app(DocxMerge::class)->render(Storage::disk('local')->path($word), $merge['fields'], $merge['tables'], $docx);
+            try {
+                $file = $format === 'pdf' ? app(WordToPdf::class)->convert($docx) : $docx;
+                $contents = $file ? file_get_contents($file) : false;
+            } finally {
+                ReleaseSwap::delete($folder);
+            }
+            if ($contents !== false) {
+                return response($contents, 200, [
+                    'Content-Type' => $format === 'pdf' ? 'application/pdf' : 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+                    'Content-Disposition' => 'attachment; filename="'.basename($file).'"',
+                    'Cache-Control' => 'no-store, private',
+                ]);
+            }
+        }
+
         $data = $this->data($invoice);
 
         if ($format === 'pdf') {

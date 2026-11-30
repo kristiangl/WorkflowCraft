@@ -11,5 +11,5 @@ class DocumentTemplate extends Model
 
     public const KINDS = ['invoice' => 'Invoice', 'report' => 'Report', 'payroll' => 'Payroll'];
 
-    protected $fillable = ['kind', 'title', 'footer', 'colour'];
+    protected $fillable = ['kind', 'title', 'footer', 'colour', 'docx_path'];
 }
