@@ -6,10 +6,30 @@ document.querySelectorAll('[data-passkey]').forEach(form => {
         : window.PublicKeyCredential?.parseRequestOptionsFromJSON;
 
     if (!window.isSecureContext || !parse || !window.PublicKeyCredential?.prototype.toJSON) {
-        status.textContent = 'Passkeys require a compatible browser and a secure connection.';
+        status.textContent = window.isSecureContext
+            ? 'This browser does not support passkeys. Use a current version of Chrome, Edge, Safari or Firefox.'
+            : 'Passkeys need a secure (HTTPS) connection with a valid certificate.';
         return;
     }
     button.disabled = false;
+
+    // Browsers report several different failures with the same error names, so say what each usually means.
+    function explain(error) {
+        switch (error.name) {
+            case 'NotAllowedError':
+                return 'The passkey request was cancelled, timed out or refused by the browser. If you did not cancel it, check that this site’s security certificate is valid and current, then try again.';
+            case 'SecurityError':
+                return `The browser refused passkeys for ${location.hostname}. The site’s address must use HTTPS with a valid certificate and match the address WorkflowCraft was installed with (APP_URL).`;
+            case 'InvalidStateError':
+                return registration ? 'This device already has a passkey for your account.' : error.message;
+            case 'AbortError':
+                return 'The passkey request was interrupted. Try again.';
+            case 'NotSupportedError':
+                return 'This browser or device does not support the kind of passkey WorkflowCraft needs.';
+            default:
+                return error.message || 'The passkey request could not be completed.';
+        }
+    }
 
     async function readJson(response) {
         if (!response.ok) {
@@ -46,7 +66,7 @@ document.querySelectorAll('[data-passkey]').forEach(form => {
             }));
             window.location.assign(registration ? form.dataset.destination : response.redirect);
         } catch (error) {
-            status.textContent = error.name === 'NotAllowedError' ? 'Passkey action cancelled or timed out.' : error.message;
+            status.textContent = explain(error);
         } finally {
             button.disabled = false;
         }
