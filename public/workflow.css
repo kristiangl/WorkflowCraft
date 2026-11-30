@@ -288,3 +288,18 @@ dd { margin: 6px 0 0; font-weight: 720; font-size: 14px; }
 .staff-map thead th { position: sticky; top: 0; z-index: 1; }
 .staff-map input[type=checkbox] { width: 17px; min-height: 17px; padding: 0; accent-color: var(--action); }
 .staff-map td, .staff-map th { padding-top: 8px; padding-bottom: 8px; }
+.job-tabs { display: flex; flex-wrap: wrap; gap: 4px; margin: 0 0 18px; border-bottom: 1px solid var(--line); }
+.job-tabs a { padding: 10px 14px; border-bottom: 2px solid transparent; color: var(--muted); font-weight: 650; font-size: 14px; text-decoration: none; }
+.job-tabs a.current { color: var(--ink); border-bottom-color: var(--action); }
+.filter-bar { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; align-items: end; }
+.filter-bar label { display: grid; gap: 6px; font-size: 13px; font-weight: 650; }
+.column-picker { position: relative; }
+.column-picker summary { list-style: none; cursor: pointer; }
+.column-picker summary::-webkit-details-marker { display: none; }
+.column-picker > div { position: absolute; right: 0; z-index: 5; display: grid; gap: 8px; min-width: 180px; padding: 12px; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 8px 24px rgba(16, 28, 45, .12); }
+.column-picker input[type=checkbox] { width: 17px; min-height: 17px; padding: 0; }
+.note-cell { max-width: 360px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.money-table td:not(:first-child), .money-table th:not(:first-child) { text-align: right; white-space: nowrap; }
+.money-table tfoot th { border-top: 2px solid var(--line); }
+.money-table .over { color: #8b253e; font-weight: 700; }
+.details small { display: block; margin-top: 4px; color: var(--muted); font-size: 12px; }

@@ -2,17 +2,7 @@
 @section('title', 'Job details')
 @section('mode', 'app-shell')
 @section('content')
-<a class="text-link back" href="{{ route('jobs.index') }}">← All jobs</a>
-<div class="page-heading">
-    <div><span class="job-number">{{ $job->job_number }}</span><h1>{{ $job->name }}</h1><p>@if(auth()->user()->canManageJobs())<a class="text-link" href="{{ route('clients.show', $job->client) }}">{{ $job->client->name }}</a>@else{{ $job->client->name }}@endif @if($job->location) · {{ $job->location }} @endif</p></div>
-    <div class="actions">
-        <a class="button subdued" href="{{ route('jobs.expenses.index', $job) }}">Expenses</a>
-        @if(auth()->user()->canManageJobs())
-            <a class="button subdued" href="{{ route('jobs.edit', $job) }}">Edit job</a>
-            <a class="button primary" href="{{ route('jobs.invoice.create', $job) }}">Create invoice</a>
-        @endif
-    </div>
-</div>
+@include('jobs.header')
 <section class="panel details" aria-label="Job details">
     <dl>
         <div><dt>Lead</dt><dd>{{ $job->manager?->name ?? 'Unassigned' }}</dd></div>
@@ -40,9 +30,6 @@
             <section class="panel padded"><h2>Team</h2><p>{{ $job->staff->pluck('name')->join(', ') }}</p></section>
         @endif
     </div>
-@endif
-@if(auth()->user()->canManageJobs() && $invoices->isNotEmpty())
-    <section class="panel"><div class="panel-heading"><h2>Invoices</h2></div>@include('invoices.table', ['invoices' => $invoices])</section>
 @endif
 <div class="detail-grid">
     <section class="panel padded" id="history">

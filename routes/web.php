@@ -51,6 +51,9 @@ Route::middleware(['auth', SelectOrganisation::class])->group(function () {
     Route::post('/jobs', [JobController::class, 'store'])->name('jobs.store');
     Route::get('/jobs/{job}', [JobController::class, 'show'])->name('jobs.show');
     Route::get('/jobs/{job}/edit', [JobController::class, 'edit'])->name('jobs.edit');
+    Route::get('/jobs/{job}/time', [JobController::class, 'time'])->name('jobs.time');
+    Route::get('/jobs/{job}/time/export', [JobController::class, 'timeExport'])->name('jobs.time.export');
+    Route::get('/jobs/{job}/financials', [JobController::class, 'financials'])->name('jobs.financials');
     Route::put('/jobs/{job}', [JobController::class, 'update'])->name('jobs.update');
     Route::post('/jobs/{job}/updates', [JobController::class, 'postUpdate'])->name('jobs.post-update');
 

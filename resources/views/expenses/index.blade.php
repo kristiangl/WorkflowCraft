@@ -2,8 +2,7 @@
 @section('title', 'Job expenses')
 @section('mode', 'app-shell')
 @section('content')
-<a class="text-link back" href="{{ route('jobs.show', $job) }}">← {{ $job->name }}</a>
-<div class="page-heading"><div><h1>Job expenses</h1><p>{{ $job->job_number }} · {{ $job->name }}</p></div></div>
+@include('jobs.header')
 <div class="detail-grid">
     <section class="panel padded">
         <h2>{{ $manager ? 'Submitted expenses' : 'Your expenses' }}</h2>

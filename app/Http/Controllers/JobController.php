@@ -7,6 +7,8 @@ use App\Models\Organisation;
 use App\Models\Task;
 use App\Models\User;
 use App\Models\WorkJob;
+use App\Services\Jobs\JobFinancials;
+use App\Services\Jobs\JobTime;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
@@ -54,16 +56,58 @@ class JobController extends Controller
     {
         $job = WorkJob::withBudgetHours()->with(['client', 'manager', 'latestUpdate', 'jobTasks.task', 'contact', 'staff', 'customFieldValues'])->findOrFail($job->id);
         $updates = $job->updates()->with('author')->latest()->orderByDesc('id')->paginate(12);
-        $invoices = request()->user()->canManageJobs()
-            ? $job->invoices()->with('items', 'payments', 'job')->orderByDesc('invoice_date')->orderByDesc('id')->paginate(10, ['*'], 'invoices')
-            : collect();
 
         return view('job', [
             'job' => $job,
             'updates' => $updates,
-            'invoices' => $invoices,
             'statuses' => self::STATUSES,
             'catalogue' => request()->user()->canManageJobs() ? Task::where('is_active', true)->orderBy('name')->get() : collect(),
+        ]);
+    }
+
+    public function time(Request $request, WorkJob $job, JobTime $time)
+    {
+        $this->authorizeManagement($request);
+        $filters = $this->timeFilters($request);
+        $query = $time->query($job, $filters);
+        $totals = (clone $query)->selectRaw('COUNT(*) as entries, COALESCE(SUM(minutes), 0) as minutes,
+            COALESCE(SUM(CASE WHEN is_billable THEN minutes ELSE 0 END), 0) as billable_minutes')->first();
+        $rows = $time->sorted($query, $filters['sort'] ?? null, $filters['direction'] ?? null)->paginate(50)->withQueryString();
+        $job->load('jobTasks.task');
+
+        return view('jobs.time', [
+            'job' => $job, 'rows' => $rows, 'totals' => $totals, 'filters' => $filters, 'columns' => JobTime::COLUMNS,
+            'staff' => \App\Models\User::everInCurrentOrganisation()->orderBy('name')->get(['id', 'name']),
+        ]);
+    }
+
+    public function timeExport(Request $request, WorkJob $job, JobTime $time, \App\Services\TableExport $export)
+    {
+        $this->authorizeManagement($request);
+        $filters = $this->timeFilters($request);
+        $rows = $time->sorted($time->query($job, $filters), $filters['sort'] ?? null, $filters['direction'] ?? null)->limit(50000)->get()
+            ->map(fn ($row) => [$row->entry_date, $row->staff, $row->task.($row->label ? ' · '.$row->label : ''), number_format($row->minutes / 60, 2, '.', ''),
+                $row->is_billable ? 'Yes' : 'No', $row->source === 'imported' ? 'Imported' : ucfirst($row->status),
+                $row->invoice_reference ?? ($row->invoice_number ? 'INV-'.str_pad((string) $row->invoice_number, 6, '0', STR_PAD_LEFT) : ''), $row->notes])->all();
+
+        return $export->download('csv', 'job-'.$job->job_number.'-time', 'Time', ['Date', 'Staff', 'Task', 'Hours', 'Billable', 'Status', 'Invoice', 'Note'], $rows);
+    }
+
+    public function financials(Request $request, WorkJob $job, JobFinancials $financials)
+    {
+        $this->authorizeManagement($request);
+        $invoices = $job->invoices()->with('items', 'payments', 'job')->orderByDesc('invoice_date')->orderByDesc('id')->paginate(15);
+
+        return view('jobs.financials', ['job' => $job->load('client'), 'money' => $financials->build($job), 'invoices' => $invoices]);
+    }
+
+    private function timeFilters(Request $request): array
+    {
+        return $request->validate([
+            'from' => 'nullable|date_format:Y-m-d', 'to' => 'nullable|date_format:Y-m-d',
+            'task' => 'nullable|integer', 'staff' => 'nullable|integer', 'source' => 'nullable|in:timesheet,imported',
+            'billable' => 'nullable|in:0,1', 'search' => 'nullable|string|max:100',
+            'sort' => 'nullable|in:date,staff,task,time', 'direction' => 'nullable|in:asc,desc',
         ]);
     }
 
@@ -105,6 +149,8 @@ class JobController extends Controller
             'job' => $job->load('client'),
             'managers' => User::inCurrentOrganisation()->where('is_active', true)->orderBy('name')->get(),
             'clients' => Client::orderBy('name')->pluck('name'),
+            'contacts' => $job->client ? $job->client->contacts : collect(),
+            'categories' => WorkJob::whereNotNull('category')->distinct()->orderBy('category')->pluck('category'),
         ]);
     }
 
@@ -116,6 +162,12 @@ class JobController extends Controller
             'client' => ['required', 'string', 'max:255'],
             'location' => ['nullable', 'string', 'max:255'],
             'manager_id' => ['nullable', Rule::in(User::inCurrentOrganisation()->where('is_active', true)->pluck('id'))],
+            'description' => ['nullable', 'string', 'max:20000'],
+            'client_order_number' => ['nullable', 'string', 'max:255'],
+            'category' => ['nullable', 'string', 'max:255'],
+            'start_date' => ['nullable', 'date_format:Y-m-d'],
+            'due_date' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:start_date'],
+            'contact_id' => ['nullable', 'integer'],
             'billing_type' => ['required', Rule::in(['time_and_materials', 'fixed_fee'])],
             'state' => ['required', Rule::in(['active', 'on_hold', 'completed', 'cancelled'])],
             'budget_hours' => ['nullable', 'numeric', 'min:0', 'max:99999999.99', 'decimal:0,2'],
@@ -126,8 +178,13 @@ class JobController extends Controller
         ]);
 
         return DB::transaction(function () use ($job, $data) {
-            $data['client_id'] = Client::firstOrCreate(['name' => $data['client']])->id;
+            $client = Client::whereRaw('LOWER(name) = ?', [mb_strtolower(trim($data['client']))])->first() ?? Client::create(['name' => trim($data['client'])]);
+            $data['client_id'] = $client->id;
             unset($data['client']);
+            // A contact must belong to the job's client.
+            if (! empty($data['contact_id']) && ! $client->contacts()->whereKey($data['contact_id'])->exists()) {
+                $data['contact_id'] = null;
+            }
             $job->fill($data)->save();
 
             return $job;
