@@ -310,3 +310,18 @@ dd { margin: 6px 0 0; font-weight: 720; font-size: 14px; }
 .settings-form h3 { margin: 18px 0 8px; font-size: 15px; }
 .settings-form label small { display: block; font-weight: 400; color: var(--muted); }
 .settings-save { position: sticky; bottom: 0; padding: 12px 0; background: linear-gradient(transparent, var(--bg, #f4f7f8) 35%); }
+.report-table .num { text-align: right; white-space: nowrap; }
+.report-table .report-group th { background: var(--cloud, #f4f7f8); text-align: left; padding-top: 14px; }
+.report-table .report-subtotal td { border-top: 1px solid var(--line); font-weight: 650; }
+.report-table .report-total td { border-top: 2px solid var(--line); font-weight: 750; }
+.field-order { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; max-height: 420px; overflow-y: auto; }
+.field-order li { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 4px 8px; border: 1px solid var(--line); border-radius: 8px; }
+.field-order .field-moves { display: flex; gap: 4px; }
+.field-order .field-moves .button { min-height: 30px; padding: 2px 10px; }
+.criteria-row { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1.4fr) minmax(0, 1.4fr) auto; gap: 8px; margin-bottom: 8px; }
+.inline-select { width: auto; display: inline-block; min-height: 32px; padding: 4px 8px; }
+.member-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 8px; margin-bottom: 14px; }
+.report-builder input[type=checkbox], .member-grid input[type=checkbox] { width: 17px; min-height: 17px; padding: 0; }
+.column-picker > div a { display: block; padding: 4px 0; }
+@media (max-width: 640px) { .criteria-row { grid-template-columns: 1fr; } }
+.report-table td { overflow-wrap: normal; word-break: normal; }

@@ -106,7 +106,17 @@ Route::middleware(['auth', SelectOrganisation::class, \App\Http\Middleware\Requi
     Route::get('/document-templates/invoice/word', [DocumentTemplateController::class, 'download'])->name('templates.word.download');
     Route::delete('/document-templates/invoice/word', [DocumentTemplateController::class, 'remove'])->name('templates.word.remove');
     Route::put('/document-templates/{kind}', [DocumentTemplateController::class, 'update'])->name('templates.update');
-    Route::get('/reports', [ReportController::class, 'index'])->name('reports.index');
+    Route::prefix('reports')->name('reports.')->controller(ReportController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::get('/create', 'create')->name('create');
+        Route::post('/', 'store')->name('store');
+        Route::post('/starters', 'starters')->name('starters');
+        Route::get('/{report}', 'show')->name('show');
+        Route::get('/{report}/edit', 'edit')->name('edit');
+        Route::put('/{report}', 'update')->name('update');
+        Route::delete('/{report}', 'destroy')->name('destroy');
+        Route::get('/{report}/export/{format}', 'export')->whereIn('format', ['csv', 'pdf', 'docx'])->name('export');
+    });
     Route::get('/leave', [PayrollController::class, 'leave'])->name('leave.index');
     Route::post('/leave', [PayrollController::class, 'requestLeave'])->name('leave.request');
     Route::post('/leave/{leave}/review', [PayrollController::class, 'reviewLeave'])->name('leave.review');

@@ -24,6 +24,9 @@
                     <a @class(['current' => request()->routeIs('tasks.*')]) href="{{ route('tasks.index') }}"><span aria-hidden="true">☷</span> Task catalogue</a>
                 @endif
                 <a @class(['current' => request()->routeIs('leave.*')]) href="{{ route('leave.index') }}"><span aria-hidden="true">◴</span> Leave</a>
+                @if(auth()->user()->organisationRole() !== 'admin' && \App\Models\Report::get()->contains(fn ($report) => $report->visibleTo(auth()->user())))
+                    <a @class(['current' => request()->routeIs('reports.*')]) href="{{ route('reports.index') }}"><span aria-hidden="true">▦</span> Reports</a>
+                @endif
                 @if(auth()->user()->is_active && auth()->user()->organisationRole() === 'admin')
                     <a @class(['current' => request()->routeIs('reports.*')]) href="{{ route('reports.index') }}"><span aria-hidden="true">▦</span> Reports</a>
                     <a @class(['current' => request()->routeIs('payroll.*')]) href="{{ route('payroll.index') }}"><span aria-hidden="true">▤</span> Payroll</a>
