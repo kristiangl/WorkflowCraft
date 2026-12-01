@@ -2,8 +2,8 @@
 @section('title', 'Document templates')
 @section('mode', 'app-shell')
 @section('content')
-<div class="page-heading"><div><h1>Document templates</h1><p>Brand the Word and PDF exports for this organisation.</p></div></div>
-<p class="notice">Organisation details, payment advice and invoice numbering are on the <a class="text-link" href="{{ route('settings.edit') }}">Settings</a> page.</p>
+<div class="page-heading"><div><h1>Settings</h1><p>Document templates: brand the Word and PDF exports for this organisation. Payment advice and numbering are under General.</p></div></div>
+@include('partials.settings-tabs')
 <section class="panel padded form-panel payroll-entitlements">
     <h2>Invoice layout</h2>
     <p>Design the invoice PDF in WorkflowCraft: logo, letterhead, details, tables of tasks, costs and time, totals and payment details. No Word or LibreOffice needed.</p>

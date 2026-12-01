@@ -34,7 +34,25 @@ button { cursor: pointer; }
 .brand { display: inline-flex; align-items: center; width: fit-content; }
 .sidebar .brand { margin: 3px 9px 0; }
 .account small { display: block; font-size: 11px; font-weight: 500; letter-spacing: 0; color: #a4b5d1; margin-top: 3px; }
-.sidebar nav { display: grid; gap: 4px; margin-top: 45px; }
+.sidebar nav { display: grid; align-content: start; gap: 4px; margin: 40px -6px 12px; padding: 0 6px; min-height: 0; overflow-y: auto; scrollbar-width: thin; scrollbar-color: #ffffff30 transparent; }
+.nav-group summary { border-radius: 8px; padding: 10px 11px; display: flex; gap: 12px; align-items: center; font-size: 13px; font-weight: 650; cursor: pointer; list-style: none; }
+.nav-group summary::-webkit-details-marker { display: none; }
+.nav-group summary::after { content: "▾"; margin-left: auto; font-size: 11px; color: #a5c7cd; transition: transform .15s; transform: rotate(-90deg); }
+.nav-group[open] summary::after { transform: none; }
+.nav-group summary:hover { background: #ffffff16; }
+.nav-group summary span { font-size: 17px; color: #a5c7cd; }
+.nav-group:has(a.current) > summary { color: #fff; }
+.nav-group-items { display: grid; gap: 2px; margin-top: 2px; }
+.nav-group a { margin-left: 29px; padding-block: 7px !important; }
+.nav-group a span { display: none; }
+.account-link { display: flex; align-items: center; gap: 9px; min-width: 0; flex: 1; border-radius: 8px; padding: 6px; margin: -6px; }
+.account-link:hover, .account-link.current { background: #ffffff16; }
+.topbar-organisation { text-decoration: none; }
+.topbar-organisation:hover { text-decoration: underline; }
+.link-list { display: grid; gap: 8px; margin-top: 14px; }
+.link-list a { display: grid; gap: 2px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 8px; text-decoration: none; }
+.link-list a:hover { border-color: var(--action); }
+.link-list small { color: var(--muted); font-size: 12px; }
 .nav-label { padding: 0 11px 7px; font-size: 10px; font-weight: 750; letter-spacing: .14em; color: #a6b7d2; }
 .secondary-label { margin-top: 25px; }
 .sidebar nav a { border-radius: 8px; padding: 10px 11px; display: flex; gap: 12px; align-items: center; font-size: 13px; font-weight: 650; }
@@ -157,8 +175,16 @@ dd { margin: 6px 0 0; font-weight: 720; font-size: 14px; }
     .app-shell { display: block; }
     .sidebar { position: static; height: auto; padding: 13px 16px; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; }
     .sidebar nav { display: flex; flex-wrap: wrap; grid-column: 1 / -1; grid-row: 2; margin: 0; }
-    .sidebar nav a { padding: 6px 8px; }
-    .nav-label, .account div, .account > .avatar { display: none; }
+    .sidebar nav a, .nav-group summary { padding: 6px 8px; }
+    .sidebar nav { overflow: visible; }
+    .nav-group[open] { flex-basis: 100%; }
+    .page-tabs { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+    .page-tabs a { white-space: nowrap; }
+    .nav-group summary { display: inline-flex; }
+    .nav-group-items { display: flex; flex-wrap: wrap; gap: 4px; padding-left: 22px; }
+    .nav-group a { margin-left: 0; }
+    .nav-label, .account div { display: none; }
+    .account-link { margin: 0; padding: 2px; }
     .account { margin: 0; padding: 0; border: 0; }
     .topbar { min-height: 48px; }
     .content { padding-top: 23px; }

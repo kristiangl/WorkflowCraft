@@ -16,6 +16,7 @@
         <button class="button subdued">Start from</button>
     </form>
 </div>
+@include('partials.settings-tabs')
 <noscript><p class="errors">The layout builder needs JavaScript.</p></noscript>
 <div class="layout-builder">
     <div>

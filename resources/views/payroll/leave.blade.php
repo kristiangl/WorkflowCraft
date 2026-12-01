@@ -3,6 +3,7 @@
 @section('mode', 'app-shell')
 @section('content')
 <div class="page-heading"><div><h1>Leave</h1><p>Request time off and view your posted balances.</p></div></div>
+@include('partials.timesheet-tabs')
 <section class="panel details"><dl>
     <div><dt>Annual leave balance</dt><dd>{{ number_format($balances['annual'] ?? 0, 2) }} h</dd></div>
     <div><dt>Personal leave balance</dt><dd>{{ number_format($balances['personal'] ?? 0, 2) }} h</dd></div>

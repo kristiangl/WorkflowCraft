@@ -78,7 +78,8 @@ class AccountManagementTest extends TestCase
     {
         $user = User::factory()->create(['role' => 'admin']);
         $this->actingAs($user)->withSession(['auth.password_confirmed_at' => time()])
-            ->get(route('account.security'))->assertOk()->assertSee('Change password')->assertSee('Save profile');
+            ->get(route('account.security'))->assertOk()->assertSee('Change password');
+        $this->get(route('account.index'))->assertOk()->assertSee('Save profile')->assertSee('Switch organisation');
         $this->get(route('templates.index'))->assertOk()->assertSee('Invoice Word template');
         $this->get(route('settings.edit'))->assertOk()->assertSee('Payment advice')->assertSee('Australia/Perth');
 

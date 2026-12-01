@@ -12,11 +12,10 @@
         <div class="actions">
             <a class="button subdued" href="{{ route('timesheets.index', ['week' => $start->subWeek()->toDateString()]) }}">← Previous week</a>
             <a class="button subdued" href="{{ route('timesheets.index', ['week' => $start->addWeek()->toDateString()]) }}">Next week →</a>
-            <a class="button subdued" href="{{ route('timesheets.history') }}">Imported time</a>
-            @if(auth()->user()->canManageJobs())<a class="button subdued" href="{{ route('timesheets.queue') }}">Review queue</a>@endif
         </div>
     @endunless
 </div>
+@unless($review)@include('partials.timesheet-tabs')@endunless
 @if($sheet?->review_note)<p class="notice">{{ $sheet->review_note }}</p>@endif
 <section class="panel padded timesheet-summary" aria-label="Hours by day">
     @foreach(range(0, 6) as $offset)

@@ -4,8 +4,8 @@
 @section('content')
 <div class="page-heading">
     <div><h1>Timesheet review</h1><p>Review submitted weeks and find past decisions.</p></div>
-    <a class="button subdued" href="{{ route('timesheets.index') }}">← My timesheet</a>
 </div>
+@include('partials.timesheet-tabs')
 <section class="panel" aria-label="Timesheet weeks">
     <div class="panel-heading">
         <nav class="actions" aria-label="Review status">

@@ -3,8 +3,8 @@
 @section('mode', 'app-shell')
 @section('content')
 @php($v = fn (string $key) => old($key, $settings[$key]))
-<div class="page-heading"><div><h1>Settings</h1><p>Organisation details, numbering, invoicing, time and security for {{ $organisation->name }}.</p></div>
-    <a class="button subdued" href="{{ route('templates.index') }}">Document templates</a></div>
+<div class="page-heading"><div><h1>Settings</h1><p>Organisation details, numbering, invoicing, time and security for {{ $organisation->name }}.</p></div></div>
+@include('partials.settings-tabs')
 <form method="post" action="{{ route('settings.update') }}" class="settings-form">
     @csrf @method('PUT')
     <section class="panel padded form-panel">

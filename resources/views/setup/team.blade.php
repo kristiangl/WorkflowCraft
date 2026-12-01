@@ -1,15 +1,20 @@
 @extends('layout')
-@section('title', 'Organisation setup')
+@section('title', $organisation->name === null ? 'Organisation setup' : 'Organisation')
 @section('mode', 'app-shell')
 @section('content')
 <div class="page-heading"><div>
-    <p class="setup-step">{{ $organisation->name === null ? 'Step 1 of 3' : 'Step 2 of 3' }}</p>
-    <h1>{{ $organisation->name ?? 'Create your organisation' }}</h1>
-    <p>{{ $organisation->name === null ? 'Give this installation an organisation name.' : 'Add people who need access to this workspace.' }}</p>
+    @if($organisation->name === null)<p class="setup-step">Step 1 of 3</p>@endif
+    <h1>{{ $organisation->name === null ? 'Create your organisation' : 'Settings' }}</h1>
+    <p>{{ $organisation->name === null ? 'Give this installation an organisation name.' : 'People with access to '.$organisation->name.', their roles and pay rates.' }}</p>
 </div>
-<a class="button subdued" href="{{ route('templates.index') }}">Document templates</a>
-@if($organisation->name !== null)<a class="button primary" href="{{ route('setup.import-page') }}">Continue to import →</a>@endif
+@if($organisation->name !== null)
+    <div class="actions">
+        <a class="button subdued" href="{{ route('organisations.index') }}">⇄ Switch organisation</a>
+        <a class="button subdued" href="{{ route('organisations.index') }}#new-organisation">＋ New organisation</a>
+    </div>
+@endif
 </div>
+@if($organisation->name !== null)@include('partials.settings-tabs')@endif
 @if($organisation->name === null)
     <section class="panel padded form-panel">
         <form class="form-stack" method="post" action="{{ route('setup.name') }}">

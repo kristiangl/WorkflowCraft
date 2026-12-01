@@ -142,7 +142,7 @@ class UpdaterTest extends TestCase
         $this->actingAs($staff)->withSession($confirmed)->get(route('updates.index'))->assertForbidden();
         $this->actingAs($admin)->withSession($confirmed)->get(route('updates.index'))->assertOk()
             ->assertSee('If kristiangl/WorkflowCraft is a private repository, add a read-only GitHub token');
-        $this->get(route('dashboard'))->assertSee(route('updates.index'));
+        $this->get(route('settings.edit'))->assertSee(route('updates.index'));
 
         $this->post(route('organisations.create'), ['name' => 'Second workspace'])->assertRedirect();
         $this->get(route('updates.index'))->assertForbidden();

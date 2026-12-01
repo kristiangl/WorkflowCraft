@@ -75,7 +75,7 @@ The script updates the private application. The entry point and Apache rules in 
 
 ### Update from inside WorkflowCraft
 
-Administrators of the installation’s first organisation can open **Updates** in the sidebar. The page shows the installed version and the latest GitHub release with its notes, and installs it with one button. The browser does the work in short steps, so hosts with tight PHP time limits still work:
+Administrators of the installation’s first organisation can open **Settings → Updates**. The page shows the installed version and the latest GitHub release with its notes, and installs it with one button. The browser does the work in short steps, so hosts with tight PHP time limits still work:
 
 1. Download the release and check its SHA-256 checksum and its Ed25519 signature against the keys built into the installed version.
 2. Extract the files into a staging folder beside the private application directory.
@@ -133,11 +133,13 @@ A failed backup aborts the update before application files are changed. If an up
 
 ## First launch and WorkflowMax import
 
-A fresh installation opens the setup wizard. The first step creates the organisation and signs in its first administrator. The next step lets the administrator add staff and managers, then continue to the optional WorkflowMax import. Existing installations keep their accounts and can name the organisation from **Organisation** in the sidebar. Administrators can create additional organisations under Switch organisation and invite existing accounts by email.
+A fresh installation opens the setup wizard. The first step creates the organisation and signs in its first administrator. The next step lets the administrator add staff and managers, then use the optional WorkflowMax import under **Settings → Import**. People, roles and pay rates are under **Settings → Organisation**. Administrators can create additional organisations and invite existing accounts by email; anyone can switch organisation from **My account → Organisations**, the Organisation tab, or by clicking the organisation name at the top of any page.
 
-Outside the `local` environment the first step asks for a one-time setup code. WorkflowCraft writes it to `storage/app/private/setup-code.txt` in the application directory when the setup page first opens, and deletes it once the administrator exists. The browser setup route closes once an account exists. After setup, open **Account security** to update the profile or password, enrol an authenticator app or register a passkey.
+Outside the `local` environment the first step asks for a one-time setup code. WorkflowCraft writes it to `storage/app/private/setup-code.txt` in the application directory when the setup page first opens, and deletes it once the administrator exists. The browser setup route closes once an account exists. After setup, click your name at the bottom of the sidebar to open **My account**: the profile, links to your timesheet and leave, **Sign-in security** for the password, authenticator app and passkeys, and **Organisations**.
 
-Admins set the organisation’s details and preferences under **Settings**: ABN, address and timezone (which decides “today”); invoice and job numbering with prefix, padding and next number, where the prefix can include {FY} for the financial year, {YYYY} or {YY}; payment terms that set default due dates; the payment advice heading and details printed on invoices; whether timesheet notes appear on invoice lines; a job state to move jobs to once invoiced; the cost markup used when a cost has no charge-out amount; rounding time entries up to 5–30 minutes; showing time as 1.50 or 1:30; a WIP lock date for time and costs and a period lock date for invoices; and requiring every member to use an authenticator app or passkey. Every invoice page has an in-browser PDF preview.
+The sidebar groups pages into Overview, Jobs, Clients, Timesheets (my timesheet, review queue, leave), Finance (invoices, payroll), Reports and Settings. Settings has tabs for General, Organisation, Task catalogue, Document templates, Import and Updates.
+
+Admins set the organisation’s details and preferences under **Settings → General**: ABN, address and timezone (which decides “today”); invoice and job numbering with prefix, padding and next number, where the prefix can include {FY} for the financial year, {YYYY} or {YY}; payment terms that set default due dates; the payment advice heading and details printed on invoices; whether timesheet notes appear on invoice lines; a job state to move jobs to once invoiced; the cost markup used when a cost has no charge-out amount; rounding time entries up to 5–30 minutes; showing time as 1.50 or 1:30; a WIP lock date for time and costs and a period lock date for invoices; and requiring every member to use an authenticator app or passkey. Every invoice page has an in-browser PDF preview.
 
 Password reset emails need working mail settings (`MAIL_MAILER`, `MAIL_HOST` and related values) in `.env`. Without them, the host operator can set a password over SSH with `php artisan workflow:password person@example.com`.
 
@@ -165,7 +167,7 @@ The overview and wallboard use starting hours plus approved timesheet hours from
 
 ### Reusable tasks and job rates
 
-Administrators and managers can create, edit, and archive reusable work in **Task catalogue**. On a job, use **Job tasks** to add assignments with optional labels and hours estimates, then mark them complete from the assignment details. A label can distinguish repeated uses of the same work on one job. Staff can see assignments and estimates. Charge-out rates are visible to administrators and managers.
+Administrators and managers can create, edit, and archive reusable work in **Settings → Task catalogue**. On a job, use **Job tasks** to add assignments with optional labels and hours estimates, then mark them complete from the assignment details. A label can distinguish repeated uses of the same work on one job. Staff can see assignments and estimates. Charge-out rates are visible to administrators and managers.
 
 A job task inherits the catalogue charge-out rate unless it has an explicit override, including a deliberate zero. Non-billable tasks have a zero effective charge-out rate. Archiving removes a catalogue task from the assignment picker and keeps existing assignments visible. Rates displayed here are current configuration. Timesheets store their applied pay and billing rates separately.
 

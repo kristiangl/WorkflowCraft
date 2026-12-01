@@ -4,6 +4,7 @@
 @section('content')
 <a class="text-link back" href="{{ route('setup.import-page') }}">← WorkflowMax import</a>
 <div class="page-heading"><div><h1>Import historical time</h1><p>Match WorkflowMax time entries to the jobs and member accounts in this workspace.</p></div></div>
+@include('partials.settings-tabs')
 <section class="panel padded form-panel">
     <h2>WorkflowMax export</h2>
     <p>Import clients, jobs and tasks first. Staff email addresses must match accepted accounts here.</p>

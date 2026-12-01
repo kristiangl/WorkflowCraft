@@ -2,7 +2,8 @@
 @section('title', 'Task catalogue')
 @section('mode', 'app-shell')
 @section('content')
-<div class="page-heading"><div><h1>Task catalogue</h1><p>Manage the reusable work and default charge-out rates available to jobs.</p></div></div>
+<div class="page-heading"><div><h1>Settings</h1><p>The task catalogue: reusable work and default charge-out rates available to jobs.</p></div></div>
+@include('partials.settings-tabs')
 <div class="detail-grid">
     <section class="panel padded" aria-labelledby="catalogue-heading">
         <h2 id="catalogue-heading">Catalogue tasks</h2>

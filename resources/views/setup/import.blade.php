@@ -2,9 +2,7 @@
 @section('title', 'Import data')
 @section('mode', 'app-shell')
 @section('content')
-<a class="text-link back" href="{{ route('setup.team') }}">← Organisation users</a>
 <div class="page-heading"><div>
-    <p class="setup-step">Step 3 of 3</p>
     <h1>Import existing data</h1>
     <p>Bring clients, contacts, jobs, tasks, invoices, payments, costs and historical time into {{ $organisation->name ?? 'your organisation' }}.</p>
 </div>
@@ -13,6 +11,7 @@
     <a class="button subdued" href="{{ route('dashboard') }}">Finish setup →</a>
 </div>
 </div>
+@include('partials.settings-tabs')
 
 <section class="panel padded form-panel">
     <h2>WorkflowMax by BlueRock</h2>

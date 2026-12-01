@@ -4,8 +4,8 @@
 @section('content')
 <div class="page-heading">
     <div><h1>Imported time</h1><p>Historical WorkflowMax entries for your account.</p></div>
-    <a class="button subdued" href="{{ route('timesheets.index') }}">← Weekly timesheet</a>
 </div>
+@include('partials.timesheet-tabs')
 <section class="panel" aria-label="Imported time entries">
     <div class="table-wrap">
         <table>

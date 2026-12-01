@@ -3,8 +3,9 @@
 @section('mode', 'app-shell')
 @section('content')
 <div class="page-heading">
-    <div><h1>Organisations</h1><p>Choose which workspace to open with this account.</p></div>
+    <div><h1>My account</h1><p>Choose which organisation to open with this account.</p></div>
 </div>
+@include('partials.account-tabs')
 <div class="detail-grid">
     <section class="panel padded">
         <h2>Your workspaces</h2>
@@ -33,7 +34,7 @@
         @endforeach
     </section>
     @if(auth()->user()->organisationRole() === 'admin')
-        <section class="panel padded">
+        <section class="panel padded" id="new-organisation">
             <h2>New organisation</h2>
             <form method="post" action="{{ route('organisations.create') }}" class="form-stack">
                 @csrf

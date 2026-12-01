@@ -6,6 +6,7 @@
     <div><h1>Updates</h1><p>Installed version: <strong>{{ $current ?? 'unknown' }}</strong></p></div>
     <form method="post" action="{{ route('updates.check') }}">@csrf<button class="button subdued">Check for updates</button></form>
 </div>
+@include('partials.settings-tabs')
 
 @if($result && ($result['status'] ?? null) === 'completed')
     <p class="notice" role="status">Updated from {{ $result['from'] }} to {{ $result['to'] }}. The previous version and database backup are in <code>{{ $result['backup'] }}</code>.</p>

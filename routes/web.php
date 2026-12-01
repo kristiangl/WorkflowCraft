@@ -23,6 +23,7 @@ Route::middleware('guest')->group(function () {
 });
 
 Route::middleware(['auth', SelectOrganisation::class, \App\Http\Middleware\RequireTwoFactor::class])->group(function () {
+    Route::view('/account', 'account.index')->name('account.index');
     Route::get('/account/security', function (Request $request) {
         return response()->view('security.index', ['passkeys' => $request->user()->passkeys()->latest()->get()])
             ->header('Cache-Control', 'no-store, private');

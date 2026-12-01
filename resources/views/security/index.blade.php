@@ -1,21 +1,10 @@
 @extends('layout')
-@section('title', 'Account security')
+@section('title', 'Sign-in security')
 @section('mode', 'app-shell')
 @section('content')
-<div class="page-heading"><div><h1>Account security</h1><p>Manage sign-in methods for this account across all your organisations.</p></div></div>
+<div class="page-heading"><div><h1>My account</h1><p>Password, authenticator app and passkeys for this account, across all your organisations.</p></div></div>
+@include('partials.account-tabs')
 <div class="detail-grid">
-    <section class="panel padded">
-        <h2>Profile</h2>
-        @if(session('status') === 'profile-information-updated')<p class="notice" role="status">Profile saved.</p>@endif
-        @if($errors->updateProfileInformation->any())<div class="errors" role="alert"><ul>@foreach($errors->updateProfileInformation->all() as $error)<li>{{ $error }}</li>@endforeach</ul></div>@endif
-        <form method="post" action="{{ route('user-profile-information.update') }}" class="form-stack">
-            @csrf @method('PUT')
-            <label>Name <input name="name" value="{{ old('name', auth()->user()->name) }}" maxlength="255" autocomplete="name" required></label>
-            <label>Work email <input name="email" type="email" value="{{ old('email', auth()->user()->email) }}" maxlength="255" autocomplete="username" required></label>
-            <label>Current password <input name="current_password" type="password" autocomplete="current-password" placeholder="Required to change your email"></label>
-            <div><button class="button primary">Save profile</button></div>
-        </form>
-    </section>
     <section class="panel padded">
         <h2>Password</h2>
         @if(session('status') === 'password-updated')<p class="notice" role="status">Password changed.</p>@endif
