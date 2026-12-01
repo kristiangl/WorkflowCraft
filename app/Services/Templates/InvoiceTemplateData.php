@@ -4,6 +4,7 @@ namespace App\Services\Templates;
 
 use App\Models\Client;
 use App\Models\CustomField;
+use App\Models\HistoricalTimeEntry;
 use App\Models\Invoice;
 use App\Models\InvoiceItem;
 use App\Models\Organisation;
@@ -134,11 +135,7 @@ class InvoiceTemplateData
 
         return ['fields' => $fields, 'tables' => [
             'Task' => $this->tasks($invoice->items->filter(fn (InvoiceItem $item) => in_array($item->lineKind(), ['task', 'time'], true))),
-            'Time' => $invoice->items->filter(fn (InvoiceItem $item) => $item->entry)->map(fn (InvoiceItem $item) => [
-                'Name' => $item->entry->week?->user?->name, 'Date' => $item->entry->entry_date, 'Task' => $item->entry->assignment?->task?->name,
-                'Note' => $item->entry->notes, 'TimeDecimal' => $this->hours($this->minutes($item)), 'Time' => $this->clock($this->minutes($item)),
-                'Rate' => $item->unit_cents !== null ? $this->money($item->unit_cents) : null, 'Amount' => $this->money($item->amount_cents),
-            ])->values()->all(),
+            'Time' => $this->time($invoice),
             'Cost' => $invoice->items->filter(fn (InvoiceItem $item) => $item->lineKind() === 'cost')->map(fn (InvoiceItem $item) => [
                 'Description' => $item->expense?->description ?? $item->description, 'Note' => $item->note,
                 'Quantity' => $item->quantity !== null ? rtrim(rtrim(number_format((float) $item->quantity, 4, '.', ''), '0'), '.') : '1',
@@ -153,6 +150,53 @@ class InvoiceTemplateData
                 'Date' => $payment->paid_on, 'Amount' => $this->money($payment->amount_cents), 'Reference' => $payment->reference,
             ])->values()->all(),
         ]];
+    }
+
+    /** The time entries an invoice billed, one row each. */
+    private function time(Invoice $invoice): array
+    {
+        $linked = $invoice->items->filter(fn (InvoiceItem $item) => $item->entry);
+        if ($linked->isNotEmpty()) {
+            return $linked->map(fn (InvoiceItem $item) => [
+                'Name' => $item->entry->week?->user?->name, 'Date' => $item->entry->entry_date, 'Task' => $item->entry->assignment?->task?->name,
+                'Note' => $item->entry->notes, 'TimeDecimal' => $this->hours($this->minutes($item)), 'Time' => $this->clock($this->minutes($item)),
+                'Rate' => $item->unit_cents !== null ? $this->money($item->unit_cents) : null, 'Amount' => $this->money($item->amount_cents),
+            ])->values()->all();
+        }
+
+        return $this->importedTime($invoice);
+    }
+
+    /**
+     * WorkflowMax exports do not say which time each invoice billed, so an imported invoice's time lines are matched to
+     * the imported billable time on the same job tasks, dated after the job's previous invoice up to this one.
+     */
+    private function importedTime(Invoice $invoice): array
+    {
+        $lines = $invoice->items->filter(fn (InvoiceItem $item) => $item->lineKind() === 'task' && $item->job_task_id && $item->minutes > 0);
+        if ($lines->isEmpty() || ! $invoice->work_job_id) {
+            return [];
+        }
+        $until = ($invoice->cutoff_date ?? $invoice->invoice_date)->toDateString();
+        $previous = Invoice::where('work_job_id', $invoice->work_job_id)->whereKeyNot($invoice->id)->where('status', '!=', 'void')
+            ->whereDate('invoice_date', '<', $invoice->invoice_date->toDateString())->orderByDesc('invoice_date')->first();
+        $from = $previous ? ($previous->cutoff_date ?? $previous->invoice_date)->toDateString() : null;
+        $rates = $lines->groupBy('job_task_id')->map(fn (Collection $group) => $group->first()->unit_cents);
+
+        return HistoricalTimeEntry::with(['user', 'assignment.task'])
+            ->whereIn('job_task_id', $rates->keys())->where('is_billable', true)
+            ->whereDate('entry_date', '<=', $until)->when($from, fn ($query) => $query->whereDate('entry_date', '>', $from))
+            ->orderBy('entry_date')->orderBy('id')->get()
+            ->map(function (HistoricalTimeEntry $entry) use ($rates) {
+                $rate = $rates[$entry->job_task_id];
+
+                return [
+                    'Name' => $entry->user?->name, 'Date' => $entry->entry_date, 'Task' => $entry->assignment?->task?->name, 'Note' => $entry->notes,
+                    'TimeDecimal' => $this->hours($entry->minutes), 'Time' => $this->clock($entry->minutes),
+                    'Rate' => $rate !== null ? $this->money($rate) : null,
+                    'Amount' => $rate !== null ? $this->money((int) round($entry->minutes * $rate / 60)) : null,
+                ];
+            })->values()->all();
     }
 
     /** One row per task: time lines for the same job task and rate are combined, as WorkflowMax does. */

@@ -108,4 +108,33 @@ class InvoiceLayoutTest extends TestCase
             $this->assertSame('/usr/bin/soffice', Organisation::installation()->fresh()->setting('soffice_path'));
         }
     }
+
+    public function test_imported_invoices_list_the_imported_time_they_billed(): void
+    {
+        Organisation::whereKey(1)->update(['name' => 'Example studio']);
+        $admin = User::factory()->create(['role' => 'admin', 'name' => 'Alex Admin']);
+        $client = \App\Models\Client::create(['name' => 'Harbour Co']);
+        $job = \App\Models\WorkJob::create(['client_id' => $client->id, 'job_number' => '367', 'name' => 'Fit-out']);
+        $design = $job->jobTasks()->create(['task_id' => \App\Models\Task::create(['name' => 'Design'])->id]);
+        $other = $job->jobTasks()->create(['task_id' => \App\Models\Task::create(['name' => 'Admin'])->id]);
+        $make = fn (string $date, int $number) => \App\Models\Invoice::create(['work_job_id' => $job->id, 'created_by' => $admin->id,
+            'request_key' => (string) \Illuminate\Support\Str::uuid(), 'reference' => 'WFM-'.$number, 'client_name' => 'Harbour Co',
+            'organisation_name' => 'Example studio', 'mode' => 'actual', 'status' => 'approved', 'invoice_date' => $date, 'due_date' => $date]);
+        $make('2026-09-30', 1);
+        $invoice = $make('2026-10-31', 2);
+        $invoice->items()->create(['kind' => 'task', 'job_task_id' => $design->id, 'minutes' => 180, 'unit_cents' => 20000, 'description' => 'Design', 'amount_cents' => 60000, 'gst_rate' => 10]);
+        foreach ([['2026-09-29', $design, true, 'Billed last time'], ['2026-10-05', $design, true, 'Sketch options'], ['2026-10-20', $design, false, 'Not billable'],
+            ['2026-10-21', $other, true, 'Other task'], ['2026-10-30', $design, true, 'Revisions'], ['2026-11-02', $design, true, 'After this invoice']] as $i => [$date, $task, $billable, $note]) {
+            \App\Models\HistoricalTimeEntry::forceCreate(['organisation_id' => 1, 'user_id' => $admin->id, 'job_task_id' => $task->id, 'source_id' => 't'.$i,
+                'entry_date' => $date, 'minutes' => 90, 'is_billable' => $billable, 'notes' => $note, 'created_at' => now()]);
+        }
+
+        $rows = (new InvoiceTemplateData)->build($invoice->fresh())['tables']['Time'];
+        $this->assertSame(['Sketch options', 'Revisions'], array_column($rows, 'Note'));
+        $this->assertSame('Alex Admin', $rows[0]['Name']);
+        $this->assertSame('300.00', $rows[0]['Amount']);
+        $html = (new InvoiceLayout)->html(InvoiceLayout::preset('letterhead') + InvoiceLayout::defaults(), (new InvoiceTemplateData)->build($invoice->fresh()), null, true);
+        $this->assertStringContainsString('Schedule of professional time', $html);
+        $this->assertSame(2, substr_count($html, 'class="sheet"'));
+    }
 }
