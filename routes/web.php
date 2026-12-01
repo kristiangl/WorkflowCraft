@@ -22,6 +22,10 @@ Route::middleware('guest')->group(function () {
 
 });
 
+Route::get('/wallboard/{organisation}', [\App\Http\Controllers\WallboardController::class, 'show'])->whereNumber('organisation')->name('wallboard.public');
+Route::post('/wallboard/{organisation}', [\App\Http\Controllers\WallboardController::class, 'unlock'])->whereNumber('organisation')
+    ->middleware('throttle:10,1')->name('wallboard.unlock');
+
 Route::middleware(['auth', SelectOrganisation::class, \App\Http\Middleware\RequireTwoFactor::class])->group(function () {
     Route::view('/account', 'account.index')->name('account.index');
     Route::get('/account/security', function (Request $request) {

@@ -24,6 +24,7 @@ class Organisation extends Model
         'wip_lock_date' => null, 'period_lock_date' => null, 'require_two_factor' => false,
         // Which layout invoice PDFs use: built_in (the standard layout), designed (the in-app layout builder) or word (the uploaded Word template).
         'invoice_pdf_layout' => 'built_in', 'soffice_path' => null, 'remember_days' => 30,
+        'wallboard_enabled' => false, 'wallboard_password' => null, 'wallboard_refresh' => 5,
     ];
 
     protected function casts(): array

@@ -10,7 +10,7 @@
 </head>
 <body class="@yield('mode')">
 @auth
-    @unless(request()->routeIs('wallboard', 'password.confirm'))
+    @unless(request()->routeIs('wallboard', 'wallboard.*', 'password.confirm'))
         @php
             $user = auth()->user();
             $role = $user->organisationRole();
@@ -22,7 +22,11 @@
                 '<a'.(request()->routeIs(...(array) ($active ?? $route)) ? ' class="current" aria-current="page"' : '').' href="'.e(route($route)).'"><span aria-hidden="true">'.$icon.'</span> '.e($label).'</a>';
         @endphp
         <aside class="sidebar">
-            <a href="{{ route('dashboard') }}" class="brand" aria-label="WorkflowCraft overview">@include('partials.wordmark')</a>
+            <div class="sidebar-top">
+                <a href="{{ route('dashboard') }}" class="brand" aria-label="WorkflowCraft overview">@include('partials.wordmark')</a>
+                <button type="button" class="menu-toggle" aria-controls="sidebar-panel" aria-expanded="false" aria-label="Open menu" data-menu-toggle><span></span><span></span><span></span></button>
+            </div>
+            <div class="sidebar-panel" id="sidebar-panel">
             <nav aria-label="Workspace">
                 {!! $item('dashboard', 'Overview', '▦') !!}
                 {!! $item('jobs.index', 'Jobs', '▤', 'jobs.*') !!}
@@ -58,12 +62,35 @@
                 </a>
                 <form method="post" action="{{ route('logout') }}">@csrf<button class="signout" type="submit" aria-label="Sign out" title="Sign out">↗</button></form>
             </div>
+            </div>
+            <div class="menu-backdrop" data-menu-close></div>
         </aside>
+        <script>
+        (() => {
+            const toggle = document.querySelector('[data-menu-toggle]');
+            const panel = document.getElementById('sidebar-panel');
+            const phone = window.matchMedia('(max-width: 760px)');
+            const set = open => {
+                document.body.classList.toggle('menu-open', open);
+                toggle.setAttribute('aria-expanded', String(open));
+                toggle.setAttribute('aria-label', open ? 'Close menu' : 'Open menu');
+                panel.inert = phone.matches && !open;
+                if (open) panel.querySelector('a, summary')?.focus();
+            };
+            set(false);
+            toggle.addEventListener('click', () => set(!document.body.classList.contains('menu-open')));
+            document.querySelector('[data-menu-close]').addEventListener('click', () => set(false));
+            document.addEventListener('keydown', event => {
+                if (event.key === 'Escape' && document.body.classList.contains('menu-open')) { set(false); toggle.focus(); }
+            });
+            phone.addEventListener('change', () => set(false));
+        })();
+        </script>
     @endunless
 @endauth
 <div class="workspace">
     @auth
-        @unless(request()->routeIs('wallboard', 'password.confirm'))
+        @unless(request()->routeIs('wallboard', 'wallboard.*', 'password.confirm'))
             <header class="topbar"><span><a class="topbar-organisation" href="{{ route('organisations.index') }}" title="Switch organisation">{{ request()->attributes->get('organisation_membership')?->organisation->name ?? 'Workspace' }}</a> <b aria-hidden="true">/</b> @yield('title', 'Overview')</span><time>{{ now(\App\Models\Organisation::timezone())->format('D, j M Y') }}</time></header>
         @endunless
     @endauth

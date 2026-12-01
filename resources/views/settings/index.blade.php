@@ -115,6 +115,24 @@
         @endif
     </section>
 
+    <section class="panel padded form-panel" id="wallboard">
+        <h2>Office wallboard</h2>
+        <p>Show the job board on an office screen without signing in to anyone’s account. The screen asks for this password once and remembers it; changing the password locks every screen until it is entered again.</p>
+        <input type="hidden" name="wallboard_enabled" value="0">
+        <label class="check"><input type="checkbox" name="wallboard_enabled" value="1" @checked($v('wallboard_enabled'))> Allow the office wallboard to be opened with a password</label>
+        <div class="form-grid">
+            <label>{{ $organisation->setting('wallboard_password') ? 'New wallboard password' : 'Wallboard password' }} <input type="password" name="wallboard_password" minlength="8" maxlength="255" autocomplete="new-password" placeholder="{{ $organisation->setting('wallboard_password') ? 'Leave blank to keep the current one' : 'At least 8 characters' }}"></label>
+            <label>Refresh the screen every <select name="wallboard_refresh">
+                @foreach([1 => '1 minute', 2 => '2 minutes', 5 => '5 minutes', 10 => '10 minutes', 15 => '15 minutes', 30 => '30 minutes'] as $minutes => $label)
+                    <option value="{{ $minutes }}" @selected((int) $v('wallboard_refresh') === $minutes)>{{ $label }}</option>
+                @endforeach
+            </select></label>
+        </div>
+        @if($organisation->setting('wallboard_enabled') && $organisation->setting('wallboard_password'))
+            <label>Wallboard address <input readonly value="{{ route('wallboard.public', $organisation) }}" onclick="this.select()"><small>Open this on the office screen.</small></label>
+        @endif
+    </section>
+
     <div class="settings-save"><button class="button primary">Save settings</button></div>
 </form>
 <script>

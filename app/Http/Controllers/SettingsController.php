@@ -61,10 +61,18 @@ class SettingsController extends Controller
             'invoice_pdf_layout' => 'sometimes|in:built_in,designed,word',
             'soffice_path' => 'nullable|string|max:500',
             'remember_days' => 'sometimes|integer|between:0,365',
+            'wallboard_enabled' => 'sometimes|boolean',
+            'wallboard_password' => 'nullable|string|min:8|max:255',
+            'wallboard_refresh' => 'sometimes|integer|in:1,2,5,10,15,30',
         ]);
         // The LibreOffice path is for the whole installation and runs a program, so only the main organisation's
         // admins set it, and only to a program that identifies itself as LibreOffice.
         unset($data['soffice_path'], $data['remember_days']);
+        $wallboardPassword = $data['wallboard_password'] ?? null;
+        unset($data['wallboard_password']);
+        if (($data['wallboard_enabled'] ?? false) && ! $wallboardPassword && ! $organisation->setting('wallboard_password')) {
+            throw \Illuminate\Validation\ValidationException::withMessages(['wallboard_password' => 'Set a wallboard password to turn on the office wallboard.']);
+        }
         if (Organisation::currentId() === Organisation::DEFAULT_ID && $request->has('remember_days')) {
             $installation = Organisation::installation();
             $installation->settings = array_replace($installation->settings ?? [], ['remember_days' => (int) $request->input('remember_days')]);
@@ -85,7 +93,7 @@ class SettingsController extends Controller
         }
 
         $settings = [];
-        foreach (array_diff(array_keys(Organisation::SETTINGS), ['soffice_path', 'remember_days']) as $key) {
+        foreach (array_diff(array_keys(Organisation::SETTINGS), ['soffice_path', 'remember_days', 'wallboard_password']) as $key) {
             if (array_key_exists($key, $data)) {
                 $settings[$key] = $data[$key];
             }
@@ -95,6 +103,15 @@ class SettingsController extends Controller
         }
         $settings['job_auto'] = (bool) $settings['job_auto'];
         $settings['require_two_factor'] = (bool) $settings['require_two_factor'];
+        if (array_key_exists('wallboard_enabled', $settings)) {
+            $settings['wallboard_enabled'] = (bool) $settings['wallboard_enabled'];
+        }
+        if (array_key_exists('wallboard_refresh', $settings)) {
+            $settings['wallboard_refresh'] = (int) $settings['wallboard_refresh'];
+        }
+        if ($wallboardPassword) {
+            $settings['wallboard_password'] = \Illuminate\Support\Facades\Hash::make($wallboardPassword);
+        }
         $settings['cost_markup'] = (float) $settings['cost_markup'];
         $settings['invoice_prefix'] ??= '';
         $settings['job_prefix'] ??= '';

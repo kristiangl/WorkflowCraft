@@ -18,6 +18,10 @@ class JobBoard extends Component
     #[Locked]
     public bool $wallboard = false;
 
+    /** Shown on an office screen without a signed-in account: no live polling or links into the app. */
+    #[Locked]
+    public bool $public = false;
+
     public string $search = '';
 
     public string $filter = '';

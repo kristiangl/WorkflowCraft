@@ -5,7 +5,10 @@
 @php($user = auth()->user())
 <div class="page-heading">
     <div><h1>My account</h1><p>{{ $user->name }} · {{ ucfirst($user->organisationRole()) }} in {{ request()->attributes->get('organisation_membership')?->organisation->name ?? 'this organisation' }}</p></div>
-    <form method="post" action="{{ route('logout') }}">@csrf<button class="button subdued">Sign out</button></form>
+    <div class="actions">
+        <a class="button subdued" href="{{ route('organisations.index') }}">⇄ Switch organisation</a>
+        <form method="post" action="{{ route('logout') }}">@csrf<button class="button subdued">Sign out</button></form>
+    </div>
 </div>
 @include('partials.account-tabs')
 <div class="detail-grid">

@@ -4,6 +4,7 @@
 @section('content')
 <div class="page-heading">
     <div><h1>My account</h1><p>Choose which organisation to open with this account.</p></div>
+    <form method="post" action="{{ route('logout') }}">@csrf<button class="button subdued">Sign out</button></form>
 </div>
 @include('partials.account-tabs')
 <div class="detail-grid">

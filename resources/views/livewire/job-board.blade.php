@@ -1,4 +1,4 @@
-<div @if($wallboard) wire:poll.60s.keep-alive @endif>
+<div @if($wallboard && ! $public) wire:poll.60s.keep-alive @endif>
     <div class="page-heading">
         <div>
             @if($wallboard)
@@ -10,7 +10,7 @@
         <div class="actions">
             @if($wallboard)
                 <button class="button subdued" type="button" x-data x-on:click="document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()" x-show="document.fullscreenEnabled">⛶ <span>Full screen</span></button>
-                <a class="button subdued" href="{{ route('dashboard') }}">← Overview</a>
+                @unless($public)<a class="button subdued" href="{{ route('dashboard') }}">← Overview</a>@endunless
             @else
                 @unless($directory)<a class="button subdued" href="{{ route('wallboard') }}">▣ <span>Wallboard</span></a>@endunless
                 @if(auth()->user()->canManageJobs())<a class="button primary" href="{{ route('jobs.create') }}">＋ <span>New job</span></a>@endif
