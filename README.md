@@ -135,7 +135,7 @@ A fresh installation opens the setup wizard. The first step creates the organisa
 
 Outside the `local` environment the first step asks for a one-time setup code. WorkflowCraft writes it to `storage/app/private/setup-code.txt` in the application directory when the setup page first opens, and deletes it once the administrator exists. The browser setup route closes once an account exists. After setup, open **Account security** to update the profile or password, enrol an authenticator app or register a passkey.
 
-Set the organisation’s ABN, business address and timezone under **Document templates**. The timezone decides “today” for timesheets, expenses, invoices and payroll.
+Admins set the organisation’s details and preferences under **Settings**: ABN, address and timezone (which decides “today”); invoice and job numbering with prefix, padding and next number, where the prefix can include {FY} for the financial year, {YYYY} or {YY}; payment terms that set default due dates; the payment advice heading and details printed on invoices; whether timesheet notes appear on invoice lines; a job state to move jobs to once invoiced; the cost markup used when a cost has no charge-out amount; rounding time entries up to 5–30 minutes; showing time as 1.50 or 1:30; a WIP lock date for time and costs and a period lock date for invoices; and requiring every member to use an authenticator app or passkey. Every invoice page has an in-browser PDF preview.
 
 Password reset emails need working mail settings (`MAIL_MAILER`, `MAIL_HOST` and related values) in `.env`. Without them, the host operator can set a password over SSH with `php artisan workflow:password person@example.com`.
 

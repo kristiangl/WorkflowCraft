@@ -121,6 +121,14 @@ class InvoiceController extends Controller
             ['Description', 'Amount ex GST (AUD)', 'GST rate'], $rows, $details, 'invoice');
     }
 
+    /** The invoice as a PDF shown in the browser, to check it before sending. */
+    public function preview(Request $request, Invoice $invoice, InvoiceDocument $document)
+    {
+        $this->authorizeBilling($request);
+
+        return $document->download($invoice, 'pdf', true)->header('X-Frame-Options', 'SAMEORIGIN');
+    }
+
     public function tax(Request $request, Invoice $invoice)
     {
         $this->authorizeBilling($request);
@@ -128,6 +136,7 @@ class InvoiceController extends Controller
         DB::transaction(function () use ($invoice, $data) {
             $locked = Invoice::whereKey($invoice->id)->lockForUpdate()->firstOrFail();
             abort_unless($locked->status === 'draft', 409, 'Only draft invoices can be edited.');
+            Organisation::assertUnlocked('period_lock_date', $locked->invoice_date->toDateString(), 'gst_rate', 'Invoices dated');
             $locked->items()->findOrFail($data['item_id'])->update(['gst_rate' => $data['gst_rate']]);
         }, 3);
 
@@ -149,6 +158,9 @@ class InvoiceController extends Controller
                 default => abort(409, $locked->status === 'paid' && $data['decision'] === 'void'
                     ? 'Remove its payments before voiding a paid invoice.' : 'That invoice transition is unavailable.'),
             };
+            if (in_array($data['decision'], ['approved', 'void'], true)) {
+                Organisation::assertUnlocked('period_lock_date', $locked->invoice_date->toDateString(), 'decision', 'Invoices dated');
+            }
             if ($data['decision'] === 'void' && $locked->payments()->exists()) {
                 abort(409, 'Remove its payments before voiding this invoice.');
             }
@@ -156,6 +168,10 @@ class InvoiceController extends Controller
                 $locked->payments()->create(['paid_on' => Organisation::today(), 'amount_cents' => $balance, 'reference' => 'Marked paid']);
             }
             $locked->update($changes + ['status' => $data['decision']]);
+            // Optionally move the job on once it has been invoiced.
+            if ($data['decision'] === 'approved' && ($state = Organisation::option('invoiced_job_state')) && $locked->job) {
+                $locked->job->update(['state' => $state]);
+            }
 
             if ($data['decision'] === 'void') {
                 TimesheetEntry::where('invoice_id', $locked->id)->update(['invoice_id' => null]);

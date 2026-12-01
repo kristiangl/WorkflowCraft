@@ -1,0 +1,116 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\Invoice;
+use App\Models\Organisation;
+use App\Models\WorkJob;
+use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
+
+class SettingsController extends Controller
+{
+    public function edit(Request $request)
+    {
+        $this->authorizeAdmin($request);
+        $organisation = Organisation::current();
+
+        return view('settings.index', [
+            'organisation' => $organisation,
+            'settings' => array_replace(Organisation::SETTINGS, $organisation->settings ?? [], [
+                'invoice_next' => $organisation->setting('invoice_next') ?? ((int) Invoice::max('number') + 1),
+                'job_next' => $organisation->setting('job_next') ?? $this->suggestedJobNumber(),
+            ]),
+        ]);
+    }
+
+    public function update(Request $request)
+    {
+        $this->authorizeAdmin($request);
+        $organisation = Organisation::current();
+        $request->merge(['abn' => preg_replace('/\s+/', '', (string) $request->input('abn')) ?: null]);
+        $data = $request->validate([
+            'abn' => ['nullable', 'digits:11', fn ($attribute, $value, $fail) => OrganisationController::validAbn($value) ? null : $fail('Enter a valid 11-digit ABN.')],
+            'address' => 'nullable|string|max:500',
+            'timezone' => ['required', Rule::in(timezone_identifiers_list())],
+            'payment_instructions' => 'nullable|string|max:1000',
+            'invoice_prefix' => 'nullable|string|max:20',
+            'invoice_pad' => 'required|integer|between:0,10',
+            'invoice_next' => 'required|integer|between:1,999999999',
+            'job_auto' => 'required|boolean',
+            'job_prefix' => 'nullable|string|max:20',
+            'job_pad' => 'required|integer|between:0,10',
+            'job_next' => 'required|integer|between:1,999999999',
+            'payment_term_days' => 'required|integer|between:0,365',
+            'payment_term_rule' => 'required|in:after_invoice,following_month,current_month,after_month_end',
+            'payment_advice_heading' => 'nullable|string|max:120',
+            'timesheet_notes' => 'required|in:none,task,detail',
+            'invoiced_job_state' => 'nullable|in:active,on_hold,completed,cancelled',
+            'cost_markup' => 'required|numeric|between:0,1000',
+            'time_rounding' => 'required|in:0,5,6,10,15,20,30',
+            'time_format' => 'required|in:decimal,clock',
+            'wip_lock_date' => 'nullable|date_format:Y-m-d',
+            'period_lock_date' => 'nullable|date_format:Y-m-d',
+            'require_two_factor' => 'required|boolean',
+        ]);
+
+        $settings = [];
+        foreach (array_keys(Organisation::SETTINGS) as $key) {
+            if (array_key_exists($key, $data)) {
+                $settings[$key] = $data[$key];
+            }
+        }
+        foreach (['invoice_pad', 'invoice_next', 'job_pad', 'job_next', 'payment_term_days', 'time_rounding'] as $key) {
+            $settings[$key] = (int) $settings[$key];
+        }
+        $settings['job_auto'] = (bool) $settings['job_auto'];
+        $settings['require_two_factor'] = (bool) $settings['require_two_factor'];
+        $settings['cost_markup'] = (float) $settings['cost_markup'];
+        $settings['invoice_prefix'] ??= '';
+        $settings['job_prefix'] ??= '';
+        $settings['invoiced_job_state'] ??= '';
+
+        $organisation->update([
+            'abn' => $data['abn'], 'address' => $data['address'] ?? null, 'timezone' => $data['timezone'],
+            'payment_instructions' => $data['payment_instructions'] ?? null,
+            'settings' => array_replace($organisation->settings ?? [], $settings),
+        ]);
+
+        return redirect()->route('settings.edit')->with('notice', 'Settings saved.');
+    }
+
+    /** The next invoice number the sequence will issue, skipping numbers already used. */
+    public static function nextInvoiceNumber(Organisation $organisation): string
+    {
+        $next = $organisation->setting('invoice_next') ?? ((int) Invoice::max('number') + 1);
+
+        return self::format($organisation->setting('invoice_prefix'), $organisation->setting('invoice_pad'), $next);
+    }
+
+    /**
+     * Format a sequence number. The prefix may use {FY} for the Australian financial year (2627 for July 2026
+     * to June 2027), {YYYY} and {YY}, taken from $date (today when not given).
+     */
+    public static function format(?string $prefix, int $pad, int $number, \DateTimeInterface|string|null $date = null): string
+    {
+        $date = \Carbon\CarbonImmutable::parse($date ?? Organisation::today());
+        $start = $date->month >= 7 ? $date->year : $date->year - 1;
+        $prefix = strtr($prefix ?? '', [
+            '{FY}' => substr((string) $start, -2).substr((string) ($start + 1), -2),
+            '{YYYY}' => $date->format('Y'), '{YY}' => $date->format('y'),
+        ]);
+
+        return $prefix.str_pad((string) $number, $pad, '0', STR_PAD_LEFT);
+    }
+
+    /** One more than the highest plain job number, to start an automatic sequence from. */
+    private function suggestedJobNumber(): int
+    {
+        return (int) WorkJob::pluck('job_number')->map(fn ($number) => (int) preg_replace('/\D+/', '', (string) $number))->max() + 1;
+    }
+
+    private function authorizeAdmin(Request $request): void
+    {
+        abort_unless($request->user()->organisationRole() === 'admin', 403);
+    }
+}

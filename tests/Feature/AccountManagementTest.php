@@ -79,7 +79,8 @@ class AccountManagementTest extends TestCase
         $user = User::factory()->create(['role' => 'admin']);
         $this->actingAs($user)->withSession(['auth.password_confirmed_at' => time()])
             ->get(route('account.security'))->assertOk()->assertSee('Change password')->assertSee('Save profile');
-        $this->get(route('templates.index'))->assertOk()->assertSee('Organisation details')->assertSee('Australia/Perth');
+        $this->get(route('templates.index'))->assertOk()->assertSee('Invoice Word template');
+        $this->get(route('settings.edit'))->assertOk()->assertSee('Payment advice')->assertSee('Australia/Perth');
 
         $this->put(route('user-profile-information.update'), ['name' => 'New Name', 'email' => 'new@example.test'])
             ->assertSessionHasErrorsIn('updateProfileInformation', 'current_password');

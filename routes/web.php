@@ -22,7 +22,7 @@ Route::middleware('guest')->group(function () {
 
 });
 
-Route::middleware(['auth', SelectOrganisation::class])->group(function () {
+Route::middleware(['auth', SelectOrganisation::class, \App\Http\Middleware\RequireTwoFactor::class])->group(function () {
     Route::get('/account/security', function (Request $request) {
         return response()->view('security.index', ['passkeys' => $request->user()->passkeys()->latest()->get()])
             ->header('Cache-Control', 'no-store, private');
@@ -30,6 +30,8 @@ Route::middleware(['auth', SelectOrganisation::class])->group(function () {
     Route::get('/organisations', [OrganisationController::class, 'index'])->name('organisations.index');
     Route::post('/organisations', [OrganisationController::class, 'create'])->name('organisations.create');
     Route::put('/organisation/details', [OrganisationController::class, 'details'])->name('organisations.details');
+    Route::get('/settings', [\App\Http\Controllers\SettingsController::class, 'edit'])->name('settings.edit');
+    Route::put('/settings', [\App\Http\Controllers\SettingsController::class, 'update'])->name('settings.update');
     Route::post('/organisations/{organisation}/switch', [OrganisationController::class, 'switch'])->name('organisations.switch');
     Route::post('/organisations/memberships/{membership}/accept', [OrganisationController::class, 'accept'])->name('organisations.accept');
     Route::get('/', [JobController::class, 'dashboard'])->name('dashboard');
@@ -72,6 +74,7 @@ Route::middleware(['auth', SelectOrganisation::class])->group(function () {
         Route::post('/batch', 'batch')->name('batch');
         Route::get('/{invoice}', 'show')->name('show');
         Route::get('/{invoice}/export/{format}', 'export')->whereIn('format', ['csv', 'pdf', 'docx'])->name('export');
+        Route::get('/{invoice}/preview', 'preview')->name('preview');
         Route::patch('/{invoice}/tax', 'tax')->name('tax');
         Route::post('/{invoice}/status', 'transition')->name('transition');
         Route::post('/{invoice}/payments', 'addPayment')->name('payments.store');

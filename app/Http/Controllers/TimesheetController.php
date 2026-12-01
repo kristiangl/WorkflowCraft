@@ -65,6 +65,11 @@ class TimesheetController extends Controller
             'notes' => ['nullable', 'string', 'max:2000'],
         ]);
         // Pay multipliers and leave-accrual flags affect gross pay, so only a reviewer sets them (see adjust()).
+        if ($rounding = (int) Organisation::option('time_rounding')) {
+            // Round up to the organisation's time unit, e.g. 6 minutes.
+            $data['hours'] = number_format(min(24, ceil(round((float) $data['hours'] * 60, 4) / $rounding) * $rounding / 60), 2, '.', '');
+        }
+        Organisation::assertUnlocked('wip_lock_date', $data['entry_date'], 'entry_date', 'Time entries dated');
         $start = $this->monday($data['entry_date']);
         $user = $request->user();
 
@@ -75,6 +80,7 @@ class TimesheetController extends Controller
                 $sheet = $this->editable($entry->timesheet_week_id, $user->id);
                 $entry = $sheet->entries()->findOrFail($entry->id);
                 PayrollPeriod::checkDate($entry->entry_date->toDateString());
+                Organisation::assertUnlocked('wip_lock_date', $entry->entry_date->toDateString(), 'entry_date', 'Time entries dated');
                 if ($sheet->week_start->toDateString() !== $start->toDateString()) {
                     throw ValidationException::withMessages(['entry_date' => 'Choose a date within the selected week.']);
                 }
@@ -119,6 +125,7 @@ class TimesheetController extends Controller
         $start = DB::transaction(function () use ($request, $entry) {
             Payroll::lockOrganisation();
             PayrollPeriod::checkDate($entry->entry_date->toDateString());
+            Organisation::assertUnlocked('wip_lock_date', $entry->entry_date->toDateString(), 'entry_date', 'Time entries dated');
             $sheet = $this->editable($entry->timesheet_week_id, $request->user()->id);
             $sheet->entries()->findOrFail($entry->id)->delete();
 

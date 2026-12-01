@@ -19,9 +19,9 @@
 <section class="panel details" aria-label="Time totals">
     <dl>
         <div><dt>Entries</dt><dd>{{ number_format($totals->entries) }}</dd></div>
-        <div><dt>Total time</dt><dd>{{ \App\Services\Jobs\JobTime::clock((int) $totals->minutes) }} h</dd></div>
-        <div><dt>Billable time</dt><dd>{{ \App\Services\Jobs\JobTime::clock((int) $totals->billable_minutes) }} h</dd></div>
-        <div><dt>Non-billable time</dt><dd>{{ \App\Services\Jobs\JobTime::clock((int) $totals->minutes - (int) $totals->billable_minutes) }} h</dd></div>
+        <div><dt>Total time</dt><dd>{{ \App\Models\Organisation::formatMinutes((int) $totals->minutes) }} h</dd></div>
+        <div><dt>Billable time</dt><dd>{{ \App\Models\Organisation::formatMinutes((int) $totals->billable_minutes) }} h</dd></div>
+        <div><dt>Non-billable time</dt><dd>{{ \App\Models\Organisation::formatMinutes((int) $totals->minutes - (int) $totals->billable_minutes) }} h</dd></div>
     </dl>
 </section>
 <section class="panel" data-columns="job-time">
@@ -51,7 +51,7 @@
                 <td data-column="date">{{ \Illuminate\Support\Carbon::parse($row->entry_date)->format('j M Y') }}</td>
                 <td data-column="staff">{{ $row->staff }}</td>
                 <td data-column="task">{{ $row->task }}{{ $row->label ? ' · '.$row->label : '' }}</td>
-                <td data-column="time">{{ \App\Services\Jobs\JobTime::clock((int) $row->minutes) }}</td>
+                <td data-column="time">{{ \App\Models\Organisation::formatMinutes((int) $row->minutes) }}</td>
                 <td data-column="billable">{{ $row->is_billable ? 'Yes' : 'No' }}</td>
                 <td data-column="status"><span class="badge {{ $row->status === 'approved' ? 'green' : 'neutral' }}">{{ $row->source === 'imported' ? 'Imported' : ucfirst($row->status) }}</span></td>
                 <td data-column="invoice">@if($row->invoice_id)<a class="text-link" href="{{ route('invoices.show', $row->invoice_id) }}">{{ $row->invoice_reference ?? 'INV-'.str_pad((string) $row->invoice_number, 6, '0', STR_PAD_LEFT) }}</a>@endif</td>

@@ -19,8 +19,10 @@ use PhpOffice\PhpWord\Settings;
 /** The client-facing invoice as a PDF or Word document. */
 class InvoiceDocument
 {
-    public function download(Invoice $invoice, string $format)
+    /** @param bool $inline show a PDF in the browser instead of downloading it */
+    public function download(Invoice $invoice, string $format, bool $inline = false)
     {
+        $disposition = fn (string $name) => ($inline ? 'inline' : 'attachment').'; filename="'.$name.'"';
         // An uploaded Word template drives the Word download, and the PDF too when LibreOffice is available.
         $word = DocumentTemplate::where('kind', 'invoice')->value('docx_path');
         if ($word && Storage::disk('local')->exists($word)) {
@@ -38,7 +40,7 @@ class InvoiceDocument
             if ($contents !== false) {
                 return response($contents, 200, [
                     'Content-Type' => $format === 'pdf' ? 'application/pdf' : 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-                    'Content-Disposition' => 'attachment; filename="'.basename($file).'"',
+                    'Content-Disposition' => $disposition(basename($file)),
                     'Cache-Control' => 'no-store, private',
                 ]);
             }
@@ -48,7 +50,7 @@ class InvoiceDocument
 
         if ($format === 'pdf') {
             return Pdf::loadView('exports.invoice', $data)->setOption(['isRemoteEnabled' => false])
-                ->download($invoice->number().'.pdf')->header('Cache-Control', 'no-store, private');
+                ->{$inline ? 'stream' : 'download'}($invoice->number().'.pdf')->header('Cache-Control', 'no-store, private');
         }
 
         return response()->streamDownload(fn () => $this->word($data), $invoice->number().'.docx', [
@@ -95,6 +97,7 @@ class InvoiceDocument
             'paid' => $paid,
             'balance' => $invoice->status === 'void' ? 0 : $totals['total'] - $paid,
             'paymentInstructions' => Organisation::current()->payment_instructions,
+            'paymentHeading' => Organisation::option('payment_advice_heading') ?: 'How to pay',
         ];
     }
 
@@ -173,7 +176,7 @@ class InvoiceDocument
         }
         if ($data['paymentInstructions'] && $invoice->status !== 'void') {
             $section->addTextBreak();
-            $section->addText('How to pay', ['bold' => true]);
+            $section->addText($data['paymentHeading'], ['bold' => true]);
             foreach (preg_split('/\R/u', $data['paymentInstructions']) as $line) {
                 $section->addText($line);
             }

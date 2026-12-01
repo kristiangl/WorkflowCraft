@@ -63,6 +63,11 @@
         @endforeach
     </dl></div>
 </section>
+<details class="panel invoice-preview" @if($invoice->status === 'draft') open @endif>
+    <summary class="panel-heading"><h2>Preview</h2><span class="text-link">Show or hide the PDF</span></summary>
+    <iframe src="{{ route('invoices.preview', $invoice) }}" title="PDF preview of {{ $invoice->number() }}" loading="lazy"></iframe>
+    <p class="padded muted"><a class="text-link" href="{{ route('invoices.preview', $invoice) }}" target="_blank" rel="noopener">Open the preview in a new tab</a> if it does not show here.</p>
+</details>
 @if($invoice->payments->isNotEmpty() || $invoice->status === 'approved')
     <div class="detail-grid">
         <section class="panel">

@@ -12,7 +12,77 @@ class Organisation extends Model
 
     public const DEFAULT_TIMEZONE = 'Australia/Perth';
 
-    protected $fillable = ['name', 'abn', 'address', 'timezone', 'payment_instructions'];
+    protected $fillable = ['name', 'abn', 'address', 'timezone', 'payment_instructions', 'settings'];
+
+    /** Organisation settings and their defaults. */
+    public const SETTINGS = [
+        'invoice_prefix' => 'INV-', 'invoice_pad' => 6, 'invoice_next' => null,
+        'job_auto' => false, 'job_prefix' => '', 'job_pad' => 0, 'job_next' => null,
+        'payment_term_days' => 14, 'payment_term_rule' => 'after_invoice', 'payment_advice_heading' => 'How to pay',
+        'timesheet_notes' => 'none', 'invoiced_job_state' => '', 'cost_markup' => 0,
+        'time_rounding' => 0, 'time_format' => 'decimal',
+        'wip_lock_date' => null, 'period_lock_date' => null, 'require_two_factor' => false,
+    ];
+
+    protected function casts(): array
+    {
+        return ['settings' => 'array'];
+    }
+
+    public function setting(string $key): mixed
+    {
+        return ($this->settings ?? [])[$key] ?? self::SETTINGS[$key];
+    }
+
+    /** A setting of the organisation the request is working in. */
+    public static function option(string $key): mixed
+    {
+        $membership = request()->attributes->get('organisation_membership');
+        $organisation = $membership?->organisation ?? self::find(self::currentId());
+
+        return $organisation?->setting($key) ?? self::SETTINGS[$key];
+    }
+
+    /** The due date for an invoice dated $date under the organisation's payment terms. */
+    public static function dueDateFor(\DateTimeInterface|string $date): string
+    {
+        $date = \Carbon\CarbonImmutable::parse($date);
+        $days = max(0, (int) self::option('payment_term_days'));
+
+        $due = match (self::option('payment_term_rule')) {
+            'following_month' => $date->addMonthNoOverflow()->startOfMonth()->addDays(max(1, $days) - 1)->min($date->addMonthNoOverflow()->endOfMonth()),
+            'current_month' => $date->startOfMonth()->addDays(max(1, $days) - 1)->min($date->endOfMonth())->max($date),
+            'after_month_end' => $date->endOfMonth()->addDays($days),
+            default => $date->addDays($days),
+        };
+
+        return $due->toDateString();
+    }
+
+    /** Minutes shown as 1.50 or 1:30, following the organisation's time format. */
+    public static function formatMinutes(?int $minutes): string
+    {
+        if ($minutes === null) {
+            return '—';
+        }
+        if (self::option('time_format') === 'clock') {
+            $sign = $minutes < 0 ? '-' : '';
+            $minutes = abs($minutes);
+
+            return $sign.intdiv($minutes, 60).':'.str_pad((string) ($minutes % 60), 2, '0', STR_PAD_LEFT);
+        }
+
+        return number_format($minutes / 60, 2);
+    }
+
+    /** Throw a validation error when $date is on or before the named lock date. */
+    public static function assertUnlocked(string $lock, ?string $date, string $field, string $what): void
+    {
+        $locked = self::option($lock);
+        if ($locked && $date && substr($date, 0, 10) <= $locked) {
+            throw \Illuminate\Validation\ValidationException::withMessages([$field => "{$what} on or before ".\Carbon\CarbonImmutable::parse($locked)->format('j M Y').' are locked.']);
+        }
+    }
 
     private static ?int $acting = null;
 

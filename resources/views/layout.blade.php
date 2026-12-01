@@ -28,6 +28,7 @@
                     <a @class(['current' => request()->routeIs('reports.*')]) href="{{ route('reports.index') }}"><span aria-hidden="true">▦</span> Reports</a>
                     <a @class(['current' => request()->routeIs('payroll.*')]) href="{{ route('payroll.index') }}"><span aria-hidden="true">▤</span> Payroll</a>
                     <a @class(['current' => request()->routeIs('setup.*')]) href="{{ route('setup.team') }}"><span aria-hidden="true">⚙</span> Organisation</a>
+                    <a @class(['current' => request()->routeIs('settings.*', 'templates.*')]) href="{{ route('settings.edit') }}"><span aria-hidden="true">☰</span> Settings</a>
                     @if(\App\Models\Organisation::currentId() === \App\Models\Organisation::DEFAULT_ID)
                         <a @class(['current' => request()->routeIs('updates.*')]) href="{{ route('updates.index') }}"><span aria-hidden="true">↻</span> Updates</a>
                     @endif

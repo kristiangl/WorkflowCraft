@@ -97,11 +97,16 @@ class JobExpenseController extends Controller
             'description' => 'required|string|max:255',
             'supplier' => 'nullable|string|max:255',
             'cost_amount' => 'required|numeric|decimal:0,2|between:0,9999999999.99',
-            'billable_amount' => 'required_if:is_billable,1|nullable|numeric|decimal:0,2|between:0,9999999999.99',
+            'billable_amount' => 'nullable|numeric|decimal:0,2|between:0,9999999999.99',
             'is_billable' => 'required|boolean',
             'receipt' => $allowReceipt ? 'nullable|file|max:10240|mimes:pdf,jpg,jpeg,png' : 'prohibited',
         ]);
         unset($data['receipt']);
+        Organisation::assertUnlocked('wip_lock_date', $data['expense_date'], 'expense_date', 'Costs dated');
+        if ($data['is_billable'] && ($data['billable_amount'] ?? null) === null) {
+            // Charge the cost plus the organisation's markup when no charge-out amount is entered.
+            $data['billable_amount'] = number_format((float) $data['cost_amount'] * (1 + (float) Organisation::option('cost_markup') / 100), 2, '.', '');
+        }
         $data['billable_amount'] = $data['is_billable'] ? $data['billable_amount'] : '0.00';
 
         return $data;

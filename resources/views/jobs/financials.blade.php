@@ -4,7 +4,7 @@
 @section('content')
 @include('jobs.header')
 @php($m = fn (?int $cents) => $cents === null ? '—' : \App\Services\InvoiceDocument::money($cents))
-@php($h = fn (?int $minutes) => $minutes === null ? '—' : number_format($minutes / 60, 2))
+@php($h = fn (?int $minutes) => \App\Models\Organisation::formatMinutes($minutes))
 @php($t = $money['totals'])
 <section class="panel details" aria-label="Financial summary">
     <dl>
@@ -36,7 +36,7 @@
                 <td>{{ $row['name'] }} @if($row['complete'])<span class="badge green">Complete</span>@endif</td>
                 <td>{{ $h($row['estimated_minutes']) }}</td>
                 <td>{{ $h($row['actual_minutes']) }}</td>
-                <td @class(['over' => $variance !== null && $variance > 0])>{{ $variance === null ? '—' : ($variance > 0 ? '+' : '').number_format($variance / 60, 2) }}</td>
+                <td @class(['over' => $variance !== null && $variance > 0])>{{ $variance === null ? '—' : ($variance > 0 ? '+' : '').$h($variance) }}</td>
                 <td>{{ $m($row['estimated_cents']) }}</td>
                 <td>{{ $m($row['cost_cents']) }}</td>
                 <td>{{ $m($row['charge_cents']) }}</td>
@@ -57,7 +57,7 @@
         </tbody>
         <tfoot><tr>
             <th scope="row">Total</th><th>{{ $h($t['estimated_minutes']) }}</th><th>{{ $h($t['actual_minutes']) }}</th>
-            <th>{{ $t['estimated_minutes'] ? (($t['actual_minutes'] - $t['estimated_minutes']) > 0 ? '+' : '').number_format(($t['actual_minutes'] - $t['estimated_minutes']) / 60, 2) : '—' }}</th>
+            <th>{{ $t['estimated_minutes'] ? (($t['actual_minutes'] - $t['estimated_minutes']) > 0 ? '+' : '').$h($t['actual_minutes'] - $t['estimated_minutes']) : '—' }}</th>
             <th>{{ $m($t['estimated_cents']) }}</th><th>{{ $m($t['cost_cents']) }}</th><th>{{ $m($t['charge_cents']) }}</th><th>{{ $m($t['invoiced_cents']) }}</th><th>{{ $m($t['unbilled_cents']) }}</th>
         </tr></tfoot>
     </table></div>

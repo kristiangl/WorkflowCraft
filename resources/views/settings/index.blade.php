@@ -1,0 +1,112 @@
+@extends('layout')
+@section('title', 'Settings')
+@section('mode', 'app-shell')
+@section('content')
+@php($v = fn (string $key) => old($key, $settings[$key]))
+<div class="page-heading"><div><h1>Settings</h1><p>Organisation details, numbering, invoicing, time and security for {{ $organisation->name }}.</p></div>
+    <a class="button subdued" href="{{ route('templates.index') }}">Document templates</a></div>
+<form method="post" action="{{ route('settings.update') }}" class="settings-form">
+    @csrf @method('PUT')
+    <section class="panel padded form-panel">
+        <h2>Organisation</h2>
+        <div class="form-grid">
+            <label>ABN <input name="abn" value="{{ old('abn', $organisation->abn) }}" inputmode="numeric" maxlength="20" placeholder="11 digits"></label>
+            <label>Timezone <select name="timezone">@foreach(timezone_identifiers_list() as $zone)<option value="{{ $zone }}" @selected(old('timezone', $organisation->timezone) === $zone)>{{ $zone }}</option>@endforeach</select></label>
+        </div>
+        <label>Business address <textarea name="address" rows="3" maxlength="500">{{ old('address', $organisation->address) }}</textarea></label>
+    </section>
+
+    <section class="panel padded form-panel">
+        <h2>Numbering</h2>
+        <h3>Invoices</h3>
+        <div class="form-grid">
+            <label>Prefix <input name="invoice_prefix" value="{{ $v('invoice_prefix') }}" maxlength="20" data-number="invoice"></label>
+            <label>Pad to digits <input name="invoice_pad" type="number" min="0" max="10" value="{{ $v('invoice_pad') }}" required data-number="invoice"></label>
+            <label>Next number <input name="invoice_next" type="number" min="1" value="{{ $v('invoice_next') }}" required data-number="invoice"></label>
+            <p class="muted">The next invoice will be <strong data-preview="invoice"></strong>. Numbers already used are skipped. The prefix can include {FY} for the financial year (2627 for July 2026 to June 2027), {YYYY} or {YY}, taken from the invoice date.</p>
+        </div>
+        <h3>Jobs</h3>
+        <input type="hidden" name="job_auto" value="0">
+        <label class="check"><input type="checkbox" name="job_auto" value="1" @checked($v('job_auto'))> Number new jobs automatically (a number typed on the job form still wins)</label>
+        <div class="form-grid">
+            <label>Prefix <input name="job_prefix" value="{{ $v('job_prefix') }}" maxlength="20" data-number="job"></label>
+            <label>Pad to digits <input name="job_pad" type="number" min="0" max="10" value="{{ $v('job_pad') }}" required data-number="job"></label>
+            <label>Next number <input name="job_next" type="number" min="1" value="{{ $v('job_next') }}" required data-number="job"></label>
+            <p class="muted">The next job will be <strong data-preview="job"></strong>.</p>
+        </div>
+    </section>
+
+    <section class="panel padded form-panel">
+        <h2>Invoicing</h2>
+        <div class="form-grid">
+            <label>Payment terms <input name="payment_term_days" type="number" min="0" max="365" value="{{ $v('payment_term_days') }}" required></label>
+            <label>&nbsp;<select name="payment_term_rule">
+                @foreach(['after_invoice' => 'day(s) after the invoice date', 'following_month' => 'day of the following month', 'current_month' => 'day of the current month', 'after_month_end' => 'day(s) after the end of the month'] as $rule => $label)
+                    <option value="{{ $rule }}" @selected($v('payment_term_rule') === $rule)>{{ $label }}</option>
+                @endforeach
+            </select></label>
+            <label>Timesheet notes on invoices <select name="timesheet_notes">
+                <option value="none" @selected($v('timesheet_notes') === 'none')>Leave out notes</option>
+                <option value="task" @selected($v('timesheet_notes') === 'task')>Add notes to the task line</option>
+                <option value="detail" @selected($v('timesheet_notes') === 'detail')>Show date, staff and notes for each entry</option>
+            </select></label>
+            <label>When an invoice is approved, move its job to <select name="invoiced_job_state">
+                <option value="">Leave the job as it is</option>
+                @foreach(['active' => 'Active', 'on_hold' => 'On hold', 'completed' => 'Completed', 'cancelled' => 'Cancelled'] as $state => $label)
+                    <option value="{{ $state }}" @selected($v('invoiced_job_state') === $state)>{{ $label }}</option>
+                @endforeach
+            </select></label>
+            <label>Cost markup % <input name="cost_markup" type="number" min="0" max="1000" step="0.01" value="{{ $v('cost_markup') }}" required><small>Sets a cost’s charge-out amount when none is entered.</small></label>
+        </div>
+        <label>Payment advice heading <input name="payment_advice_heading" value="{{ $v('payment_advice_heading') }}" maxlength="120"></label>
+        <label>Payment advice <textarea name="payment_instructions" rows="5" maxlength="1000" placeholder="Bank, BSB, account number and account name">{{ old('payment_instructions', $organisation->payment_instructions) }}</textarea><small>Printed on invoices, and available to Word templates as «PaymentAdviceHeading» and «PaymentAdviceText».</small></label>
+    </section>
+
+    <section class="panel padded form-panel">
+        <h2>Time</h2>
+        <div class="form-grid">
+            <label>Round time entries up to <select name="time_rounding">
+                @foreach([0 => 'No rounding', 5 => 'Nearest 5 minutes', 6 => 'Nearest 6 minutes', 10 => 'Nearest 10 minutes', 15 => 'Nearest 15 minutes', 20 => 'Nearest 20 minutes', 30 => 'Nearest 30 minutes'] as $minutes => $label)
+                    <option value="{{ $minutes }}" @selected((int) $v('time_rounding') === $minutes)>{{ $label }}</option>
+                @endforeach
+            </select></label>
+            <label>Show time as <select name="time_format">
+                <option value="decimal" @selected($v('time_format') === 'decimal')>Decimal, e.g. 1.50</option>
+                <option value="clock" @selected($v('time_format') === 'clock')>Hours and minutes, e.g. 1:30</option>
+            </select></label>
+        </div>
+    </section>
+
+    <section class="panel padded form-panel">
+        <h2>Lock dates</h2>
+        <div class="form-grid">
+            <label>WIP lock date <input name="wip_lock_date" type="date" value="{{ $v('wip_lock_date') }}"><small>Nobody can add, change or remove time entries or costs dated on or before this date.</small></label>
+            <label>Period lock date <input name="period_lock_date" type="date" value="{{ $v('period_lock_date') }}"><small>Nobody can create, change, approve or void invoices dated on or before this date. Payments can still be recorded.</small></label>
+        </div>
+    </section>
+
+    <section class="panel padded form-panel">
+        <h2>Security</h2>
+        <input type="hidden" name="require_two_factor" value="0">
+        <label class="check"><input type="checkbox" name="require_two_factor" value="1" @checked($v('require_two_factor'))> Require every member to set up an authenticator app or a passkey before using this organisation</label>
+    </section>
+
+    <div class="settings-save"><button class="button primary">Save settings</button></div>
+</form>
+<script>
+document.querySelectorAll('[data-preview]').forEach(preview => {
+    const kind = preview.dataset.preview;
+    const field = name => document.querySelector(`[name="${kind}_${name}"]`);
+    const render = () => {
+        const pad = Math.max(0, Math.min(10, parseInt(field('pad').value || '0', 10)));
+        const today = new Date();
+        const start = today.getMonth() >= 6 ? today.getFullYear() : today.getFullYear() - 1;
+        const prefix = field('prefix').value.replaceAll('{FY}', String(start).slice(-2) + String(start + 1).slice(-2))
+            .replaceAll('{YYYY}', String(today.getFullYear())).replaceAll('{YY}', String(today.getFullYear()).slice(-2));
+        preview.textContent = prefix + String(parseInt(field('next').value || '1', 10)).padStart(pad, '0');
+    };
+    document.querySelectorAll(`[data-number="${kind}"]`).forEach(input => input.addEventListener('input', render));
+    render();
+});
+</script>
+@endsection

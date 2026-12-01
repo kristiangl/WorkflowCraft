@@ -303,3 +303,10 @@ dd { margin: 6px 0 0; font-weight: 720; font-size: 14px; }
 .money-table tfoot th { border-top: 2px solid var(--line); }
 .money-table .over { color: #8b253e; font-weight: 700; }
 .details small { display: block; margin-top: 4px; color: var(--muted); font-size: 12px; }
+.invoice-preview { margin-bottom: 20px; }
+.invoice-preview > summary { cursor: pointer; list-style: none; }
+.invoice-preview > summary::-webkit-details-marker { display: none; }
+.invoice-preview iframe { display: block; width: 100%; height: min(85vh, 1100px); border: 0; border-top: 1px solid var(--line); background: #525659; }
+.settings-form h3 { margin: 18px 0 8px; font-size: 15px; }
+.settings-form label small { display: block; font-weight: 400; color: var(--muted); }
+.settings-save { position: sticky; bottom: 0; padding: 12px 0; background: linear-gradient(transparent, var(--bg, #f4f7f8) 35%); }

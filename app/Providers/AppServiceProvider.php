@@ -74,6 +74,6 @@ class AppServiceProvider extends ServiceProvider
         RateLimiter::for('passkeys', fn (Request $request) => Limit::perMinute(20)->by($request->ip()));
 
         Livewire::setUpdateRoute(fn ($handle) => Route::post('/livewire/update', $handle)
-            ->middleware(['web', 'auth', SelectOrganisation::class]));
+            ->middleware(['web', 'auth', SelectOrganisation::class, \App\Http\Middleware\RequireTwoFactor::class]));
     }
 }

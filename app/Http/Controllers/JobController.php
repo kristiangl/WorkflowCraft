@@ -157,7 +157,8 @@ class JobController extends Controller
     private function save(Request $request, WorkJob $job): WorkJob
     {
         $data = $request->validate([
-            'job_number' => ['required', 'string', 'max:50', Rule::unique('work_jobs')->where('organisation_id', Organisation::currentId())->ignore($job)],
+            'job_number' => [$job->exists || ! Organisation::option('job_auto') ? 'required' : 'nullable', 'string', 'max:50',
+                Rule::unique('work_jobs')->where('organisation_id', Organisation::currentId())->ignore($job)],
             'name' => ['required', 'string', 'max:255'],
             'client' => ['required', 'string', 'max:255'],
             'location' => ['nullable', 'string', 'max:255'],
@@ -178,6 +179,9 @@ class JobController extends Controller
         ]);
 
         return DB::transaction(function () use ($job, $data) {
+            if (! $job->exists && blank($data['job_number'] ?? null)) {
+                $data['job_number'] = $this->nextJobNumber();
+            }
             $client = Client::whereRaw('LOWER(name) = ?', [mb_strtolower(trim($data['client']))])->first() ?? Client::create(['name' => trim($data['client'])]);
             $data['client_id'] = $client->id;
             unset($data['client']);
@@ -189,6 +193,20 @@ class JobController extends Controller
 
             return $job;
         });
+    }
+
+    /** Issue the next automatic job number, skipping any already in use. */
+    private function nextJobNumber(): string
+    {
+        $organisation = Organisation::whereKey(Organisation::currentId())->lockForUpdate()->firstOrFail();
+        $next = (int) ($organisation->setting('job_next') ?? 1);
+        do {
+            $number = \App\Http\Controllers\SettingsController::format($organisation->setting('job_prefix'), (int) $organisation->setting('job_pad'), $next++);
+        } while (WorkJob::where('job_number', $number)->exists());
+        $organisation->settings = array_replace($organisation->settings ?? [], ['job_next' => $next]);
+        $organisation->save();
+
+        return $number;
     }
 
     private function authorizeManagement(Request $request): void

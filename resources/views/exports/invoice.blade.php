@@ -80,7 +80,7 @@ thead { display: table-header-group; }
 </table>
 
 @if($paymentInstructions && $invoice->status !== 'void' && $balance > 0)
-    <div class="box"><div class="label">How to pay</div><div class="pre">{{ $paymentInstructions }}</div>
+    <div class="box"><div class="label">{{ $paymentHeading }}</div><div class="pre">{{ $paymentInstructions }}</div>
         <div class="muted" style="margin-top:4pt">Please quote {{ $invoice->number() }} with your payment.</div></div>
 @endif
 @if($footer !== '')<div class="footer">{{ $footer }}</div>@endif

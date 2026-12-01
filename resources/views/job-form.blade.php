@@ -9,7 +9,8 @@
         @csrf
         @if($job->exists) @method('PUT') @endif
         <div class="form-grid">
-            <label>Job number <input name="job_number" maxlength="50" required value="{{ old('job_number', $job->job_number) }}"></label>
+            @php($autoNumber = ! $job->exists && \App\Models\Organisation::option('job_auto'))
+            <label>Job number <input name="job_number" maxlength="50" @unless($autoNumber) required @endunless value="{{ old('job_number', $job->job_number) }}" @if($autoNumber) placeholder="Next: {{ \App\Http\Controllers\SettingsController::format(\App\Models\Organisation::option('job_prefix'), (int) \App\Models\Organisation::option('job_pad'), (int) (\App\Models\Organisation::option('job_next') ?? 1)) }}" @endif>@if($autoNumber)<small>Leave blank to use the next number.</small>@endif</label>
             <label>Job name <input name="name" maxlength="255" required value="{{ old('name', $job->name) }}"></label>
             <label>Client <input name="client" list="client-list" maxlength="255" required value="{{ old('client', $job->client?->name) }}"></label>
             <datalist id="client-list">@foreach($clients as $client)<option value="{{ $client }}">@endforeach</datalist>
