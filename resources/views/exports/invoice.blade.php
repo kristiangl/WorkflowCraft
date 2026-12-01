@@ -35,6 +35,10 @@ thead { display: table-header-group; }
 .pre { white-space: pre-wrap; }
 .footer { margin-top: 22pt; color: #667085; font-size: 8pt; white-space: pre-wrap; }
 </style>
+@if($screen ?? false)
+    @include('exports.screen', ['margins' => ['36pt', '40pt', '48pt', '40pt'], 'font' => 'DejaVu Sans'])
+    <div class="sheet">
+@endif
 <table class="top"><tr>
     <td>
         <div class="org">{{ $invoice->organisation_name }}</div>
@@ -84,4 +88,5 @@ thead { display: table-header-group; }
         <div class="muted" style="margin-top:4pt">Please quote {{ $invoice->number() }} with your payment.</div></div>
 @endif
 @if($footer !== '')<div class="footer">{{ $footer }}</div>@endif
+@if($screen ?? false)</div>@endif
 </html>

@@ -60,7 +60,13 @@ class InvoiceLayoutTest extends TestCase
         $html = (new InvoiceLayout)->html($saved, (new InvoiceTemplateData)->build($invoice), null);
         $this->assertStringContainsString('Custom heading INV-000001', $html);
         $this->assertStringContainsString('$1,100.00', $html);
-        $this->post(route('templates.layout.preview'), ['layout' => $layout, 'invoice' => $invoice->id])->assertOk()->assertHeader('content-type', 'application/pdf');
+        // The preview pane gets a web page laid out as A4 sheets; the PDF is a separate download.
+        $this->post(route('templates.layout.preview'), ['layout' => $layout, 'invoice' => $invoice->id])->assertOk()
+            ->assertHeader('content-type', 'text/html; charset=UTF-8')->assertSee('class="sheet"', false)->assertSee('Custom heading INV-000001')
+            ->assertHeader('content-security-policy');
+        $pdf = $this->post(route('templates.layout.preview'), ['layout' => $layout, 'invoice' => $invoice->id, 'format' => 'pdf'])->assertOk()
+            ->assertHeader('content-type', 'application/pdf');
+        $this->assertStringStartsWith('%PDF', $pdf->getContent());
 
         $this->post(route('templates.layout.logo'), ['logo' => UploadedFile::fake()->image('logo.png', 400, 120)])->assertRedirect();
         $this->assertNotNull(DocumentTemplate::where('kind', 'invoice')->sole()->logo_path);
@@ -72,7 +78,7 @@ class InvoiceLayoutTest extends TestCase
         $organisation->update(['settings' => ['invoice_pdf_layout' => 'designed']]);
         $pdf = $this->get(route('invoices.export', [$invoice, 'pdf']))->assertOk()->assertHeader('content-type', 'application/pdf');
         $this->assertStringStartsWith('%PDF', $pdf->getContent());
-        $this->get(route('invoices.preview', $invoice))->assertOk();
+        $this->get(route('invoices.preview', $invoice))->assertOk()->assertSee('class="sheet"', false)->assertSee('$1,100.00');
     }
 
     public function test_only_the_main_organisations_admins_set_a_checked_libreoffice_path(): void

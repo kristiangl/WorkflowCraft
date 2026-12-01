@@ -71,6 +71,33 @@ class InvoiceDocument
         ]);
     }
 
+    /**
+     * The invoice as a web page laid out like the PDF, for browsers that cannot show PDFs. A Word template can only
+     * be seen by downloading it, so that choice gets a page with the download links.
+     */
+    public function preview(Invoice $invoice)
+    {
+        $template = DocumentTemplate::where('kind', 'invoice')->first();
+        $choice = Organisation::option('invoice_pdf_layout');
+        if ($choice === 'designed' && $template?->layout) {
+            $html = app(InvoiceLayout::class)->html($template->layout, app(InvoiceTemplateData::class)->build($invoice), InvoiceLayoutController::logoDataUri($template), true);
+        } elseif ($choice === 'word' && $template?->docx_path && Storage::disk('local')->exists($template->docx_path) && app(WordToPdf::class)->binary()) {
+            $html = view('exports.word-preview', ['invoice' => $invoice])->render();
+        } else {
+            $html = view('exports.invoice', $this->data($invoice) + ['screen' => true])->render();
+        }
+
+        return self::page($html);
+    }
+
+    /** A document preview for a same-site frame: no outside requests, nothing that can submit or navigate the app. */
+    public static function page(string $html)
+    {
+        return response($html)->header('Content-Type', 'text/html; charset=UTF-8')->header('Cache-Control', 'no-store, private')
+            ->header('X-Frame-Options', 'SAMEORIGIN')
+            ->header('Content-Security-Policy', "default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'");
+    }
+
     public function data(Invoice $invoice): array
     {
         $invoice->loadMissing('items', 'payments', 'job.client.addresses', 'job.contact');

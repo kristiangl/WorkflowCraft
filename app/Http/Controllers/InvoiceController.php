@@ -126,7 +126,7 @@ class InvoiceController extends Controller
     {
         $this->authorizeBilling($request);
 
-        return $document->download($invoice, 'pdf', true)->header('X-Frame-Options', 'SAMEORIGIN');
+        return $document->preview($invoice);
     }
 
     public function tax(Request $request, Invoice $invoice)

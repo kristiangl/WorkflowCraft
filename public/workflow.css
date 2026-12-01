@@ -361,7 +361,7 @@ dd { margin: 6px 0 0; font-weight: 720; font-size: 14px; }
 .report-table td { overflow-wrap: normal; word-break: normal; }
 .layout-builder { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 20px; align-items: start; }
 .layout-preview { position: sticky; top: 16px; }
-.layout-preview iframe { width: 100%; height: calc(100vh - 40px); border: 1px solid var(--line); border-radius: 12px; background: #525659; }
+.layout-preview iframe { width: 100%; height: calc(100vh - 40px); border: 1px solid var(--line); border-radius: 12px; background: #e4e8ec; }
 .layout-block { border: 1px solid var(--line); border-radius: 10px; margin-bottom: 10px; background: var(--surface); }
 .layout-block-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 8px 12px; border-bottom: 1px solid var(--line); background: #f8fafb; border-radius: 10px 10px 0 0; }
 .layout-block-head .button, .field-moves .button { min-height: 30px; padding: 2px 10px; }

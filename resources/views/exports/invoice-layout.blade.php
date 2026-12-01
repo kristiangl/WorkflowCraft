@@ -37,8 +37,23 @@ hr { border: 0; border-top: 1px solid {{ $page['line'] }}; margin: 8pt 0; }
 .footer table td { padding: 0; }
 .page-number:after { content: "Page " counter(page); }
 </style>
+@if($screen)
+    @include('exports.screen', ['margins' => [$page['margin_top'].'mm', $page['margin_right'].'mm', $page['margin_bottom'].'mm', $page['margin_left'].'mm'], 'font' => $page['font']])
+    <style>.sheet .footer { position: absolute; left: {{ $page['margin_left'] }}mm; right: {{ $page['margin_right'] }}mm; bottom: {{ max(4, $page['margin_bottom'] - 6) }}mm; }</style>
+    {{-- Pages split where the layout starts a new page; long tables continue on extra pages in the PDF. --}}
+    @php($sheets = array_values(array_filter(explode('<div class="page-break"></div>', $body), fn ($sheet) => trim($sheet) !== '')) ?: [''])
+    @foreach($sheets as $number => $sheet)
+        <div class="sheet">
+            {!! $sheet !!}
+            @if($footer !== '' || $pageNumbers)
+                <div class="footer"><table><tr><td>{!! $footer !!}</td>@if($pageNumbers)<td style="text-align:right">Page {{ $number + 1 }}</td>@endif</tr></table></div>
+            @endif
+        </div>
+    @endforeach
+@else
 @if($footer !== '' || $pageNumbers)
     <div class="footer"><table><tr><td>{!! $footer !!}</td>@if($pageNumbers)<td style="text-align:right" class="page-number"></td>@endif</tr></table></div>
 @endif
 {!! $body !!}
+@endif
 </html>

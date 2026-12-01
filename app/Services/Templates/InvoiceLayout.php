@@ -133,7 +133,8 @@ class InvoiceLayout
     }
 
     /** The layout filled with an invoice's data, as HTML for DomPDF. */
-    public function html(array $layout, array $data, ?string $logo): string
+    /** @param bool $screen lay the pages out for a browser preview instead of for DomPDF */
+    public function html(array $layout, array $data, ?string $logo, bool $screen = false): string
     {
         $layout = self::clean($layout);
         $page = $layout['page'];
@@ -154,7 +155,7 @@ class InvoiceLayout
         $footer = $this->lines($layout['footer']['text'], $fields);
 
         return view('exports.invoice-layout', [
-            'page' => $page, 'body' => implode("\n", $out), 'footer' => $footer, 'pageNumbers' => $layout['footer']['page_numbers'],
+            'page' => $page, 'body' => implode("\n", $out), 'footer' => $footer, 'pageNumbers' => $layout['footer']['page_numbers'], 'screen' => $screen,
             'title' => (string) ($fields['InvoiceTitle'] ?? 'Invoice').' '.(string) ($fields['InvoiceNumber'] ?? ''),
         ])->render();
     }

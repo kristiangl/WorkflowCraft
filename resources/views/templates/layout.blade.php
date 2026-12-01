@@ -89,6 +89,7 @@
                 <button class="button primary">Save layout</button>
                 <label class="inline-label">Preview with <select name="invoice" class="inline-select">@foreach($invoices as $invoice)<option value="{{ $invoice->id }}">{{ $invoice->number() }} · {{ $invoice->client_name }}</option>@endforeach</select></label>
                 <button type="submit" class="button subdued" formaction="{{ route('templates.layout.preview') }}" formtarget="layout-preview">Update preview</button>
+                <button type="submit" class="button subdued" name="format" value="pdf" formaction="{{ route('templates.layout.preview') }}" formtarget="_blank" data-pdf>Download PDF</button>
             </div>
         </form>
     </div>

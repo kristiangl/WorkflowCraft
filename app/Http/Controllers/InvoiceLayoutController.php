@@ -43,13 +43,18 @@ class InvoiceLayoutController extends Controller
         $this->authorizeAdmin($request);
         $invoice = Invoice::find($request->integer('invoice')) ?? Invoice::latest('id')->first();
         if (! $invoice) {
-            return response('<p style="font-family:sans-serif;padding:20px">Create or import an invoice to preview the layout.</p>');
+            return \App\Services\InvoiceDocument::page('<p style="font-family:sans-serif;padding:20px">Create or import an invoice to preview the layout.</p>');
         }
         $design = $request->has('layout') ? (array) $request->input('layout') : ($this->template()->layout ?? InvoiceLayout::defaults());
-        $html = $layout->html($design, $data->build($invoice), self::logoDataUri($this->template()));
+        // The preview pane shows a web page; "Download PDF" makes the real PDF from the same unsaved layout.
+        $pdf = $request->input('format') === 'pdf';
+        $html = $layout->html($design, $data->build($invoice), self::logoDataUri($this->template()), ! $pdf);
+        if (! $pdf) {
+            return \App\Services\InvoiceDocument::page($html);
+        }
 
-        return Pdf::loadHTML($html)->setOption(['isRemoteEnabled' => false])->stream('preview.pdf')
-            ->header('Cache-Control', 'no-store, private')->header('X-Frame-Options', 'SAMEORIGIN');
+        return Pdf::loadHTML($html)->setOption(['isRemoteEnabled' => false])->download('layout-preview.pdf')
+            ->header('Cache-Control', 'no-store, private');
     }
 
     public function preset(Request $request)

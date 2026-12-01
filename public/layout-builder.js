@@ -54,3 +54,10 @@ preview.setAttribute('formaction', form.querySelector('[formaction]').getAttribu
 preview.setAttribute('formtarget', 'layout-preview');
 form.append(preview);
 if (form.querySelector('select[name="invoice"] option')) preview.click();
+
+// Refresh the preview shortly after each change, so it follows the edits.
+let pending;
+const refresh = () => { clearTimeout(pending); pending = setTimeout(() => { number(); preview.click(); }, 700); };
+form.addEventListener('change', refresh);
+form.addEventListener('input', refresh);
+form.addEventListener('click', event => { if (event.target.closest('[data-move], [data-remove-block], [data-remove-column], [data-add-column], [data-add-block]')) refresh(); });

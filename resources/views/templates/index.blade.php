@@ -22,7 +22,7 @@
             <a class="button subdued" href="{{ route('templates.word.download') }}">Download current template</a>
             @if($latestInvoice)
                 <a class="button subdued" href="{{ route('invoices.export', [$latestInvoice, 'docx']) }}">Test with {{ $latestInvoice->number() }}</a>
-                <a class="button subdued" href="{{ route('invoices.preview', $latestInvoice) }}" target="_blank" rel="noopener">Preview PDF</a>
+                <a class="button subdued" href="{{ route('invoices.preview', $latestInvoice) }}" target="_blank" rel="noopener">Preview</a>
             @endif
             <form method="post" action="{{ route('templates.word.remove') }}" onsubmit="return confirm('Stop using the Word template?')">@csrf @method('DELETE')<button class="button subdued">Remove template</button></form>
         </div>

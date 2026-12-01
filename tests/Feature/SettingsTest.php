@@ -64,8 +64,8 @@ class SettingsTest extends TestCase
 
         $this->post(route('invoices.transition', $invoice), ['decision' => 'approved'])->assertRedirect();
         $this->assertSame('completed', $job->fresh()->state);
-        $this->get(route('invoices.preview', $invoice))->assertOk()->assertHeader('content-type', 'application/pdf')
-            ->assertHeader('content-disposition', 'inline; filename=2627-0584.pdf');
+        $this->get(route('invoices.preview', $invoice))->assertOk()->assertHeader('content-type', 'text/html; charset=UTF-8')
+            ->assertSee('class="sheet"', false)->assertSee('2627-0584');
         $this->get(route('invoices.show', $invoice))->assertOk()->assertSee(route('invoices.preview', $invoice));
     }
 
