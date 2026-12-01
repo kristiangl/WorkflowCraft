@@ -102,6 +102,14 @@ Route::middleware(['auth', SelectOrganisation::class, \App\Http\Middleware\Requi
     });
 
     Route::get('/document-templates', [DocumentTemplateController::class, 'index'])->name('templates.index');
+    Route::prefix('/document-templates/invoice/layout')->name('templates.layout.')->controller(\App\Http\Controllers\InvoiceLayoutController::class)->group(function () {
+        Route::get('/', 'edit')->name('edit');
+        Route::post('/', 'update')->name('update');
+        Route::post('/preview', 'preview')->name('preview');
+        Route::post('/preset', 'preset')->name('preset');
+        Route::post('/logo', 'logo')->name('logo');
+        Route::delete('/logo', 'removeLogo')->name('logo.remove');
+    });
     Route::post('/document-templates/invoice/word', [DocumentTemplateController::class, 'upload'])->name('templates.word.upload');
     Route::get('/document-templates/invoice/word', [DocumentTemplateController::class, 'download'])->name('templates.word.download');
     Route::delete('/document-templates/invoice/word', [DocumentTemplateController::class, 'remove'])->name('templates.word.remove');

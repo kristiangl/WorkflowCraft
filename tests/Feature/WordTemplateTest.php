@@ -52,7 +52,9 @@ class WordTemplateTest extends TestCase
         $this->assertStringNotContainsString('Mystery', $text);
 
         if (app(\App\Services\Templates\WordToPdf::class)->binary()) {
-            // Where LibreOffice is installed, PDFs come from the Word template too.
+            // Where LibreOffice is installed and the Word template is the chosen PDF layout, PDFs come from it too.
+            $organisation = Organisation::find(1);
+            $organisation->update(['settings' => array_replace($organisation->settings ?? [], ['invoice_pdf_layout' => 'word'])]);
             $pdf = $this->get(route('invoices.export', [$invoice, 'pdf']))->assertOk()->assertHeader('content-type', 'application/pdf');
             $this->assertStringStartsWith('%PDF', $pdf->getContent());
         }

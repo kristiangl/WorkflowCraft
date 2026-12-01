@@ -63,6 +63,23 @@
     </section>
 
     <section class="panel padded form-panel">
+        <h2>Invoice PDFs</h2>
+        <p class="muted">Word downloads always use your uploaded Word template when there is one.</p>
+        <div class="choice-list">
+            <label class="check"><input type="radio" name="invoice_pdf_layout" value="built_in" @checked($v('invoice_pdf_layout') === 'built_in')> Standard layout</label>
+            <label class="check"><input type="radio" name="invoice_pdf_layout" value="designed" @checked($v('invoice_pdf_layout') === 'designed')> Layout designed in WorkflowCraft
+                — <a class="text-link" href="{{ route('templates.layout.edit') }}">{{ $hasDesign ? 'edit the layout' : 'design it' }}</a></label>
+            <label class="check"><input type="radio" name="invoice_pdf_layout" value="word" @checked($v('invoice_pdf_layout') === 'word') @disabled(! $hasWord)> Uploaded Word template, converted with LibreOffice
+                @unless($hasWord)— <a class="text-link" href="{{ route('templates.index') }}">upload one first</a>@endunless</label>
+        </div>
+        @if($v('invoice_pdf_layout') === 'word' && ! $converter)<p class="errors">LibreOffice is not set up, so invoice PDFs use the standard layout until it is.</p>@endif
+        @if($installationAdmin)
+            <label>LibreOffice program <input name="soffice_path" value="{{ old('soffice_path', \App\Models\Organisation::installation()->setting('soffice_path')) }}" maxlength="500" placeholder="/home/you/libreoffice/squashfs-root/opt/libreoffice25.2/program/soffice">
+                <small>{{ $converter ? 'In use: '.$converter : 'Not found.' }} The full path to soffice, checked when you save. WORKFLOWCRAFT_SOFFICE_BIN in .env takes priority. This applies to every organisation on this installation.</small></label>
+        @endif
+    </section>
+
+    <section class="panel padded form-panel">
         <h2>Time</h2>
         <div class="form-grid">
             <label>Round time entries up to <select name="time_rounding">

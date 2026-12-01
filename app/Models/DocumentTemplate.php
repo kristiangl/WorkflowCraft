@@ -11,5 +11,10 @@ class DocumentTemplate extends Model
 
     public const KINDS = ['invoice' => 'Invoice', 'report' => 'Report', 'payroll' => 'Payroll'];
 
-    protected $fillable = ['kind', 'title', 'footer', 'colour', 'docx_path'];
+    protected $fillable = ['kind', 'title', 'footer', 'colour', 'docx_path', 'layout', 'logo_path'];
+
+    protected function casts(): array
+    {
+        return ['layout' => 'array'];
+    }
 }

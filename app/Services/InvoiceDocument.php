@@ -5,7 +5,9 @@ namespace App\Services;
 use App\Models\DocumentTemplate;
 use App\Models\Invoice;
 use App\Models\Organisation;
+use App\Http\Controllers\InvoiceLayoutController;
 use App\Services\Templates\DocxMerge;
+use App\Services\Templates\InvoiceLayout;
 use App\Services\Templates\InvoiceTemplateData;
 use App\Services\Templates\WordToPdf;
 use App\Services\Updates\ReleaseSwap;
@@ -23,9 +25,20 @@ class InvoiceDocument
     public function download(Invoice $invoice, string $format, bool $inline = false)
     {
         $disposition = fn (string $name) => ($inline ? 'inline' : 'attachment').'; filename="'.$name.'"';
-        // An uploaded Word template drives the Word download, and the PDF too when LibreOffice is available.
-        $word = DocumentTemplate::where('kind', 'invoice')->value('docx_path');
-        if ($word && Storage::disk('local')->exists($word)) {
+        $template = DocumentTemplate::where('kind', 'invoice')->first();
+        $choice = Organisation::option('invoice_pdf_layout');
+
+        // PDFs use the layout designed in WorkflowCraft when it is the chosen one.
+        if ($format === 'pdf' && $choice === 'designed' && $template?->layout) {
+            $html = app(InvoiceLayout::class)->html($template->layout, app(InvoiceTemplateData::class)->build($invoice), InvoiceLayoutController::logoDataUri($template));
+
+            return Pdf::loadHTML($html)->setOption(['isRemoteEnabled' => false])
+                ->{$inline ? 'stream' : 'download'}($invoice->number().'.pdf')->header('Cache-Control', 'no-store, private');
+        }
+
+        // An uploaded Word template drives the Word download, and the PDF too when it is chosen and LibreOffice is available.
+        $word = $template?->docx_path;
+        if ($word && Storage::disk('local')->exists($word) && ($format !== 'pdf' || $choice === 'word')) {
             $folder = storage_path('app/private/tmp/'.Str::random(16));
             mkdir($folder, 0700, true);
             $docx = $folder.'/'.preg_replace('/[^A-Za-z0-9._-]+/', '-', $invoice->number()).'.docx';

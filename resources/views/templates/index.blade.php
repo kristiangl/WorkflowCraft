@@ -5,6 +5,11 @@
 <div class="page-heading"><div><h1>Document templates</h1><p>Brand the Word and PDF exports for this organisation.</p></div></div>
 <p class="notice">Organisation details, payment advice and invoice numbering are on the <a class="text-link" href="{{ route('settings.edit') }}">Settings</a> page.</p>
 <section class="panel padded form-panel payroll-entitlements">
+    <h2>Invoice layout</h2>
+    <p>Design the invoice PDF in WorkflowCraft: logo, letterhead, details, tables of tasks, costs and time, totals and payment details. No Word or LibreOffice needed.</p>
+    <div class="actions"><a class="button primary" href="{{ route('templates.layout.edit') }}">Open the layout builder</a></div>
+</section>
+<section class="panel padded form-panel payroll-entitlements">
     <h2>Invoice Word template</h2>
     <p>Upload your own invoice layout as a Word document (.docx) with merge fields such as «InvoiceNumber» and «ClientName». WorkflowMax invoice templates work as they are. The Word download of every invoice uses this layout{{ $canPdf ? ', and so do PDFs' : '' }}.</p>
     @unless($canPdf)

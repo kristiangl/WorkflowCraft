@@ -15,8 +15,14 @@ class SettingsController extends Controller
         $this->authorizeAdmin($request);
         $organisation = Organisation::current();
 
+        $converter = app(\App\Services\Templates\WordToPdf::class);
+
         return view('settings.index', [
             'organisation' => $organisation,
+            'installationAdmin' => Organisation::currentId() === Organisation::DEFAULT_ID,
+            'converter' => $converter->binary(),
+            'hasWord' => (bool) \App\Models\DocumentTemplate::where('kind', 'invoice')->value('docx_path'),
+            'hasDesign' => (bool) \App\Models\DocumentTemplate::where('kind', 'invoice')->value('layout'),
             'settings' => array_replace(Organisation::SETTINGS, $organisation->settings ?? [], [
                 'invoice_next' => $organisation->setting('invoice_next') ?? ((int) Invoice::max('number') + 1),
                 'job_next' => $organisation->setting('job_next') ?? $this->suggestedJobNumber(),
@@ -52,10 +58,27 @@ class SettingsController extends Controller
             'wip_lock_date' => 'nullable|date_format:Y-m-d',
             'period_lock_date' => 'nullable|date_format:Y-m-d',
             'require_two_factor' => 'required|boolean',
+            'invoice_pdf_layout' => 'sometimes|in:built_in,designed,word',
+            'soffice_path' => 'nullable|string|max:500',
         ]);
+        // The LibreOffice path is for the whole installation and runs a program, so only the main organisation's
+        // admins set it, and only to a program that identifies itself as LibreOffice.
+        unset($data['soffice_path']);
+        if (Organisation::currentId() === Organisation::DEFAULT_ID && $request->has('soffice_path')) {
+            $path = trim((string) $request->input('soffice_path'));
+            if ($path !== '' && ($problem = app(\App\Services\Templates\WordToPdf::class)->check($path))) {
+                throw \Illuminate\Validation\ValidationException::withMessages(['soffice_path' => $problem]);
+            }
+            $installation = Organisation::installation();
+            $installation->settings = array_replace($installation->settings ?? [], ['soffice_path' => $path !== '' ? $path : null]);
+            $installation->save();
+            if ($organisation->is($installation)) {
+                $organisation->refresh();
+            }
+        }
 
         $settings = [];
-        foreach (array_keys(Organisation::SETTINGS) as $key) {
+        foreach (array_diff(array_keys(Organisation::SETTINGS), ['soffice_path']) as $key) {
             if (array_key_exists($key, $data)) {
                 $settings[$key] = $data[$key];
             }

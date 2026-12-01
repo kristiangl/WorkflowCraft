@@ -110,8 +110,9 @@ class InvoiceTemplateData
             'OrderNumber' => $job?->client_order_number, 'JobCategory' => $job?->category, 'JobManager' => $job?->manager?->name,
             'JobStartDate' => $job?->start_date, 'JobDueDate' => $job?->due_date,
             'JobBudget' => $job?->budget_amount !== null ? number_format((float) $job->budget_amount, 2) : null,
-            'OrganisationName' => $invoice->organisation_name, 'OrganisationABN' => InvoiceDocument::formatAbn($invoice->organisation_abn),
-            'OrganisationAddress' => $invoice->organisation_address,
+            // Older invoices did not record these, so fall back to the organisation's current details.
+            'OrganisationName' => $invoice->organisation_name, 'OrganisationABN' => InvoiceDocument::formatAbn($invoice->organisation_abn ?? Organisation::current()->abn),
+            'OrganisationAddress' => $invoice->organisation_address ?? Organisation::current()->address,
         ];
         // Every custom field is available, even when this client or job has no value, so templates do not report it as unknown.
         foreach (CustomField::all() as $field) {
