@@ -1,20 +1,41 @@
 @php($retain = (string) old('entry_form', 'none') === (string) ($entry?->id ?? 'new'))
-<form class="form-stack" method="post" action="{{ $entry ? route('timesheets.update', $entry) : route('timesheets.store') }}">
+@php($selectedTask = $retain ? old('job_task_id') : $entry?->job_task_id)
+@php($selectedJob = $retain ? old('job_id') : ($entry?->assignment?->work_job_id ?? ($start->toDateString() > $today ? 'leave' : '')))
+@php($open = fn ($assignment) => ! $assignment->is_complete && in_array($assignment->job->state, ['active', 'on_hold'], true))
+<form class="form-stack" method="post" action="{{ $entry ? route('timesheets.update', $entry) : route('timesheets.store') }}" data-entry-form
+    data-time-max="{{ min($today, $start->addDays(6)->toDateString()) }}" data-week-end="{{ $start->addDays(6)->toDateString() }}">
     @csrf
     @if($entry) @method('PUT') @endif
     <input type="hidden" name="entry_form" value="{{ $entry?->id ?? 'new' }}">
-    <label>Job task <select name="job_task_id" required>
-        <option value="">Select a job task</option>
-        @foreach($assignments as $assignment)
-            <option value="{{ $assignment->id }}" @selected(($retain ? old('job_task_id') : $entry?->job_task_id) == $assignment->id) @disabled($entry?->job_task_id !== $assignment->id && ($assignment->is_complete || !in_array($assignment->job->state, ['active', 'on_hold'], true)))>
-                {{ $assignment->job->job_number }} · {{ $assignment->task->name }}{{ $assignment->label ? ' · '.$assignment->label : '' }}
-            </option>
-        @endforeach
-    </select></label>
     <div class="form-grid">
-        <label>Date <input type="date" name="entry_date" min="{{ $start->toDateString() }}" max="{{ min($today, $start->addDays(6)->toDateString()) }}" value="{{ $retain ? old('entry_date') : ($entry?->entry_date->toDateString() ?? min($today, $start->addDays(6)->toDateString())) }}" required></label>
+        <label>Job <select name="job_id" data-job required>
+            <option value="">Select a job</option>
+            @unless($entry)<option value="leave" @selected($selectedJob === 'leave')>Leave</option>@endunless
+            @foreach($assignments->groupBy('work_job_id') as $jobId => $tasks)
+                @php($job = $tasks->first()->job)
+                <option value="{{ $jobId }}" @selected((string) $selectedJob === (string) $jobId) @disabled(! $tasks->contains($open) && ! $tasks->contains('id', $entry?->job_task_id))>{{ $job->job_number }} · {{ $job->name }}</option>
+            @endforeach
+        </select></label>
+        <label data-time-only>Task <select name="job_task_id" data-task required>
+            <option value="">Select a task</option>
+            @foreach($assignments->groupBy('work_job_id') as $jobId => $tasks)
+                <optgroup label="{{ $tasks->first()->job->job_number }}" data-job="{{ $jobId }}">
+                    @foreach($tasks as $assignment)
+                        <option value="{{ $assignment->id }}" @selected((string) $selectedTask === (string) $assignment->id) @disabled($entry?->job_task_id !== $assignment->id && ! $open($assignment))>{{ $assignment->task->name }}{{ $assignment->label ? ' · '.$assignment->label : '' }}</option>
+                    @endforeach
+                </optgroup>
+            @endforeach
+        </select></label>
+        @unless($entry)
+            <label data-leave-only hidden>Leave type <select name="leave_type" disabled>
+                @foreach(\App\Models\LeaveRequest::TYPES as $type => $label)<option value="{{ $type }}" @selected(($retain ? old('leave_type') : null) === $type)>{{ $label }}</option>@endforeach
+            </select></label>
+        @endunless
+    </div>
+    <div class="form-grid">
+        <label>Date <input type="date" name="entry_date" min="{{ $start->toDateString() }}" max="{{ min($today, $start->addDays(6)->toDateString()) }}" value="{{ $retain ? old('entry_date') : ($entry?->entry_date->toDateString() ?? max($start->toDateString(), min($today, $start->addDays(6)->toDateString()))) }}" required></label>
         <label>Hours <input type="number" name="hours" step="0.01" min="0.01" max="24" value="{{ $retain ? old('hours') : $entry?->hours }}" required></label>
     </div>
-    <label>Notes <textarea name="notes" maxlength="2000" rows="2" placeholder="Mention overtime or penalty rates here for your reviewer">{{ $retain ? old('notes') : $entry?->notes }}</textarea></label>
-    <div><button class="button {{ $entry ? 'subdued' : 'primary' }}">{{ $entry ? 'Save changes' : 'Add entry' }}</button></div>
+    <label data-time-only>Notes <textarea name="notes" maxlength="2000" rows="2" placeholder="Mention overtime or penalty rates here for your reviewer">{{ $retain ? old('notes') : $entry?->notes }}</textarea></label>
+    <div><button class="button {{ $entry ? 'subdued' : 'primary' }}" data-submit>{{ $entry ? 'Save changes' : 'Add entry' }}</button></div>
 </form>

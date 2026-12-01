@@ -133,6 +133,7 @@ Route::middleware(['auth', SelectOrganisation::class, \App\Http\Middleware\Requi
     Route::get('/leave', [PayrollController::class, 'leave'])->name('leave.index');
     Route::post('/leave', [PayrollController::class, 'requestLeave'])->name('leave.request');
     Route::post('/leave/{leave}/review', [PayrollController::class, 'reviewLeave'])->name('leave.review');
+    Route::delete('/leave/{leave}', [PayrollController::class, 'cancelLeave'])->name('leave.cancel');
     Route::prefix('payroll')->name('payroll.')->controller(PayrollController::class)->group(function () {
         Route::get('/', 'index')->name('index');
         Route::post('/', 'create')->name('create');

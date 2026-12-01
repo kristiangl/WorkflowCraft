@@ -80,4 +80,33 @@ class TimesheetTest extends TestCase
         $this->post(route('timesheets.decide', $sheet), ['decision' => 'reopened', 'review_note' => 'Again.'])->assertConflict();
         $this->actingAs($staff)->delete(route('timesheets.delete', $entry))->assertRedirect();
     }
+
+    public function test_the_entry_form_picks_a_job_then_its_task_and_books_leave(): void
+    {
+        $this->travelTo('2026-11-25 10:00:00');
+        $staff = User::factory()->create(['is_active' => true, 'base_pay_rate' => 40]);
+        $client = Client::create(['name' => 'Example client']);
+        $first = WorkJob::create(['client_id' => $client->id, 'job_number' => 'W-1', 'name' => 'Survey']);
+        $second = WorkJob::create(['client_id' => $client->id, 'job_number' => 'W-2', 'name' => 'Fit-out']);
+        $first->jobTasks()->create(['task_id' => Task::create(['name' => 'Site work'])->id]);
+        $second->jobTasks()->create(['task_id' => Task::create(['name' => 'Drafting'])->id]);
+
+        $page = $this->actingAs($staff)->get(route('timesheets.index'))->assertOk();
+        $page->assertSee('W-1 · Survey')->assertSee('<option value="leave"', false)->assertSee('data-job="'.$second->id.'"', false)->assertSee('Add time or leave');
+
+        // Leave goes through the same form, can be booked later in the week, and shows on the timesheet.
+        $this->post(route('timesheets.store'), ['job_id' => 'leave', 'leave_type' => 'annual', 'entry_date' => '2026-11-27', 'hours' => '7.60'])
+            ->assertRedirect(route('timesheets.index', ['week' => '2026-11-23']));
+        $leave = \App\Models\LeaveRequest::sole();
+        $this->assertSame(['annual', '7.60', 'submitted', $staff->id], [$leave->leave_type, number_format($leave->hours, 2), $leave->status, $leave->user_id]);
+        $this->assertDatabaseCount('timesheet_entries', 0);
+        $this->get(route('timesheets.index'))->assertSee('Annual leave')->assertSee('+ 7.60 h leave');
+        $this->post(route('timesheets.store'), ['job_id' => 'leave', 'leave_type' => 'holiday', 'entry_date' => '2026-11-27', 'hours' => '1'])->assertSessionHasErrors('leave_type');
+
+        // Only the requester can withdraw it, and only before review.
+        $other = User::factory()->create(['is_active' => true]);
+        $this->actingAs($other)->delete(route('leave.cancel', $leave))->assertForbidden();
+        $this->actingAs($staff)->delete(route('leave.cancel', $leave))->assertRedirect();
+        $this->assertDatabaseCount('leave_requests', 0);
+    }
 }

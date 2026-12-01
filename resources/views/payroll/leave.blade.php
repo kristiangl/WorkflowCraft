@@ -17,6 +17,8 @@
                 <p>{{ $entry->user->name }} · {{ number_format($entry->hours, 2) }} h</p>
                 @if($admin && $entry->status === 'submitted' && $entry->user_id === auth()->id() && ! auth()->user()->maySelfReview(['admin']))
                     <p class="muted">Another administrator needs to review your own leave.</p>
+                @elseif($entry->status === 'submitted' && $entry->user_id === auth()->id() && ! $admin)
+                    <form method="post" action="{{ route('leave.cancel', $entry) }}">@csrf @method('DELETE')<button class="button subdued">Cancel request</button></form>
                 @elseif($admin && $entry->status === 'submitted')
                     <form class="actions" method="post" action="{{ route('leave.review', $entry) }}">
                         @csrf<button class="button primary" name="decision" value="approved">Approve</button><button class="button subdued" name="decision" value="declined">Decline</button>

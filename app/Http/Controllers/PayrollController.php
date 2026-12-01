@@ -125,13 +125,32 @@ class PayrollController extends Controller
             'leave_type' => ['required', Rule::in(array_keys(LeaveRequest::TYPES))],
             'hours' => 'required|numeric|decimal:0,2|between:0.01,24',
         ]);
-        DB::transaction(function () use ($request, $data) {
-            Payroll::lockOrganisation();
-            PayrollPeriod::checkDate($data['leave_date'], 'leave_date');
-            LeaveRequest::create($data + ['user_id' => $request->user()->id]);
-        }, 3);
+        self::submitLeave($request->user(), ['entry_date' => $data['leave_date'], 'field' => 'leave_date'] + $data);
 
         return redirect()->route('leave.index')->with('notice', 'Leave request submitted.');
+    }
+
+    /** @param array{entry_date: string, leave_type: string, hours: string} $data */
+    public static function submitLeave(\App\Models\User $user, array $data): LeaveRequest
+    {
+        abort_unless($user->is_active, 403);
+
+        return DB::transaction(function () use ($user, $data) {
+            Payroll::lockOrganisation();
+            PayrollPeriod::checkDate($data['entry_date'], $data['field'] ?? 'entry_date');
+
+            return LeaveRequest::create(['user_id' => $user->id, 'leave_date' => $data['entry_date'], 'leave_type' => $data['leave_type'], 'hours' => $data['hours']]);
+        }, 3);
+    }
+
+    /** People can withdraw their own leave request until it has been reviewed. */
+    public function cancelLeave(Request $request, LeaveRequest $leave)
+    {
+        abort_unless($leave->user_id === $request->user()->id, 403);
+        $deleted = LeaveRequest::whereKey($leave->id)->where('status', 'submitted')->delete();
+        abort_unless($deleted, 409, 'This leave request has already been reviewed.');
+
+        return back()->with('notice', 'Leave request cancelled.');
     }
 
     public function reviewLeave(Request $request, LeaveRequest $leave)

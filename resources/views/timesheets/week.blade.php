@@ -20,9 +20,9 @@
 <section class="panel padded timesheet-summary" aria-label="Hours by day">
     @foreach(range(0, 6) as $offset)
         @php($day = $start->addDays($offset))
-        <div><time datetime="{{ $day->toDateString() }}">{{ $day->format('D j') }}</time><strong>{{ number_format($entries->filter(fn ($entry) => $entry->entry_date->toDateString() === $day->toDateString())->sum('hours'), 2) }}</strong></div>
+        <div><time datetime="{{ $day->toDateString() }}">{{ $day->format('D j') }}</time><strong>{{ number_format($entries->filter(fn ($entry) => $entry->entry_date->toDateString() === $day->toDateString())->sum('hours'), 2) }}</strong>@php($dayLeave = $leave->where('status', '!=', 'declined')->filter(fn ($request) => substr((string) $request->leave_date, 0, 10) === $day->toDateString())->sum('hours'))@if($dayLeave)<small>+ {{ number_format($dayLeave, 2) }} h leave</small>@endif</div>
     @endforeach
-    <div class="timesheet-total"><span>Total hours</span><strong>{{ number_format($entries->sum('hours'), 2) }}</strong></div>
+    <div class="timesheet-total"><span>Total hours</span><strong>{{ number_format($entries->sum('hours'), 2) }}</strong>@if($leave->where('status', '!=', 'declined')->isNotEmpty())<small>+ {{ number_format($leave->where('status', '!=', 'declined')->sum('hours'), 2) }} h leave</small>@endif</div>
 </section>
 <div class="detail-grid">
     <section class="panel padded">
@@ -57,6 +57,18 @@
         @empty
             <p>No time recorded this week.</p>
         @endforelse
+        @if($leave->isNotEmpty())
+            <h3 class="subheading">Leave</h3>
+            @foreach($leave as $request)
+                <div class="task-entry task-heading">
+                    <span><strong>{{ \App\Models\LeaveRequest::TYPES[$request->leave_type] }}</strong> <span class="badge neutral">{{ \Carbon\CarbonImmutable::parse($request->leave_date)->format('D j M') }} · {{ number_format($request->hours, 2) }} h</span>
+                        <span class="badge {{ $request->status === 'approved' ? 'green' : 'neutral' }}">{{ ucfirst($request->status) }}</span></span>
+                    @if(! $review && $request->status === 'submitted')
+                        <form method="post" action="{{ route('leave.cancel', $request) }}">@csrf @method('DELETE')<button class="button subdued">Cancel</button></form>
+                    @endif
+                </div>
+            @endforeach
+        @endif
         @if($editable && $entries->isNotEmpty())
             <form class="form-stack" method="post" action="{{ route('timesheets.submit', $sheet) }}">
                 @csrf
@@ -66,12 +78,9 @@
     </section>
     @if($editable)
         <section class="panel padded">
-            <h2>Add time</h2>
-            @if($assignments->isNotEmpty() && $start->toDateString() <= $today)
-                @include('timesheets.entry-form', ['entry' => null])
-            @else
-                <p>{{ $assignments->isEmpty() ? 'An open job task is needed before you can add time.' : 'You can log time on or after the date worked.' }}</p>
-            @endif
+            <h2>Add time or leave</h2>
+            @include('timesheets.entry-form', ['entry' => null])
+            @if($assignments->isEmpty())<p class="muted">An open job task is needed before you can add time. Leave can be requested now.</p>@endif
         </section>
     @elseif($review && ! ($canDecide ?? false))
         <section class="panel padded">
@@ -102,4 +111,5 @@
         </section>
     @endif
 </div>
+<script src="{{ asset('timesheet-entry.js') }}" defer></script>
 @endsection

@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\HistoricalTimeEntry;
 use App\Models\JobTask;
+use App\Models\LeaveRequest;
 use App\Models\Organisation;
 use App\Models\PayrollPeriod;
 use App\Models\TimesheetEntry;
@@ -58,6 +59,15 @@ class TimesheetController extends Controller
     public function save(Request $request, ?TimesheetEntry $entry = null)
     {
         $this->active($request);
+        if (! $entry && $request->input('job_id') === 'leave') {
+            $leave = PayrollController::submitLeave($request->user(), $request->validate([
+                'entry_date' => 'required|date_format:Y-m-d',
+                'leave_type' => ['required', Rule::in(array_keys(LeaveRequest::TYPES))],
+                'hours' => 'required|numeric|decimal:0,2|between:0.01,24',
+            ]));
+
+            return redirect()->route('timesheets.index', ['week' => $this->monday($leave->leave_date)->toDateString()])->with('notice', 'Leave requested.');
+        }
         $data = $request->validate([
             'job_task_id' => ['required', 'integer', Rule::exists('job_tasks', 'id')],
             'entry_date' => ['required', 'date_format:Y-m-d', 'before_or_equal:'.$this->today()],
@@ -216,7 +226,10 @@ class TimesheetController extends Controller
                 ->orWhereIn('id', $entries->pluck('job_task_id'));
         })->with(['job', 'task'])->get()->sortBy(fn ($assignment) => $assignment->job->job_number.' '.$assignment->task->name) : collect();
 
-        return view('timesheets.week', compact('sheet', 'start', 'entries', 'editable', 'review', 'assignments') + ['today' => $this->today()]);
+        $leave = LeaveRequest::where('user_id', $sheet?->user_id ?? auth()->id())
+            ->whereBetween('leave_date', [$start->toDateString(), $start->addDays(6)->toDateString()])->orderBy('leave_date')->get();
+
+        return view('timesheets.week', compact('sheet', 'start', 'entries', 'editable', 'review', 'assignments', 'leave') + ['today' => $this->today()]);
     }
 
     private function editable(int $id, int $userId): TimesheetWeek
