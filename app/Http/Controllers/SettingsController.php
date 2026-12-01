@@ -60,10 +60,17 @@ class SettingsController extends Controller
             'require_two_factor' => 'required|boolean',
             'invoice_pdf_layout' => 'sometimes|in:built_in,designed,word',
             'soffice_path' => 'nullable|string|max:500',
+            'remember_days' => 'sometimes|integer|between:0,365',
         ]);
         // The LibreOffice path is for the whole installation and runs a program, so only the main organisation's
         // admins set it, and only to a program that identifies itself as LibreOffice.
-        unset($data['soffice_path']);
+        unset($data['soffice_path'], $data['remember_days']);
+        if (Organisation::currentId() === Organisation::DEFAULT_ID && $request->has('remember_days')) {
+            $installation = Organisation::installation();
+            $installation->settings = array_replace($installation->settings ?? [], ['remember_days' => (int) $request->input('remember_days')]);
+            $installation->save();
+            $organisation->refresh();
+        }
         if (Organisation::currentId() === Organisation::DEFAULT_ID && $request->has('soffice_path')) {
             $path = trim((string) $request->input('soffice_path'));
             if ($path !== '' && ($problem = app(\App\Services\Templates\WordToPdf::class)->check($path))) {
@@ -78,7 +85,7 @@ class SettingsController extends Controller
         }
 
         $settings = [];
-        foreach (array_diff(array_keys(Organisation::SETTINGS), ['soffice_path']) as $key) {
+        foreach (array_diff(array_keys(Organisation::SETTINGS), ['soffice_path', 'remember_days']) as $key) {
             if (array_key_exists($key, $data)) {
                 $settings[$key] = $data[$key];
             }

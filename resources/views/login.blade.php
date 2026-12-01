@@ -15,6 +15,9 @@
             @csrf
             <label>Work email <input type="email" name="email" value="{{ old('email') }}" autocomplete="username" required autofocus></label>
             <label>Password <input type="password" name="password" autocomplete="current-password" required></label>
+            @if($rememberDays)
+                <label class="check"><input type="checkbox" name="remember" value="1" checked> Keep me signed in on this device for {{ $rememberDays === 1 ? '1 day' : $rememberDays.' days' }}</label>
+            @endif
             <button type="submit" class="button primary">Sign in <span aria-hidden="true">→</span></button>
             <a class="text-link" href="{{ route('password.request') }}">Forgot your password?</a>
         </form>

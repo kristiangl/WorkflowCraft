@@ -106,6 +106,13 @@
         <h2>Security</h2>
         <input type="hidden" name="require_two_factor" value="0">
         <label class="check"><input type="checkbox" name="require_two_factor" value="1" @checked($v('require_two_factor'))> Require every member to set up an authenticator app or a passkey before using this organisation</label>
+        @if($installationAdmin)
+            <label>Keep people signed in for <select name="remember_days">
+                @foreach([0 => 'Don’t offer (sign in each browser session)', 1 => '1 day', 7 => '7 days', 14 => '14 days', 30 => '30 days', 60 => '60 days', 90 => '90 days', 180 => '180 days', 365 => '1 year'] as $days => $label)
+                    <option value="{{ $days }}" @selected((int) \App\Models\Organisation::installation()->setting('remember_days') === $days)>{{ $label }}</option>
+                @endforeach
+            </select><small>How long “Keep me signed in” on the sign-in page lasts on a device. Signing out ends it. This applies to every organisation on this installation.</small></label>
+        @endif
     </section>
 
     <div class="settings-save"><button class="button primary">Save settings</button></div>

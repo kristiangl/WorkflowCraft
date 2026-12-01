@@ -52,7 +52,7 @@ class AppServiceProvider extends ServiceProvider
             ->withQuery(fn ($query) => $query->where('is_active', true)));
         Passkeys::authorizeLoginUsing(fn (Request $request, User $user): bool => $user->is_active);
 
-        Fortify::loginView(fn () => User::exists() ? view('login') : redirect()->route('setup.start'));
+        Fortify::loginView(fn () => User::exists() ? view('login', ['rememberDays' => \App\Http\Middleware\RememberSignIn::days()]) : redirect()->route('setup.start'));
         Fortify::twoFactorChallengeView(fn () => view('security.challenge'));
         Fortify::confirmPasswordView(fn () => view('security.confirm'));
         Fortify::requestPasswordResetLinkView(fn () => view('security.forgot-password'));

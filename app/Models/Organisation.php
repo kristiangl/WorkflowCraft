@@ -23,7 +23,7 @@ class Organisation extends Model
         'time_rounding' => 0, 'time_format' => 'decimal',
         'wip_lock_date' => null, 'period_lock_date' => null, 'require_two_factor' => false,
         // Which layout invoice PDFs use: built_in (the standard layout), designed (the in-app layout builder) or word (the uploaded Word template).
-        'invoice_pdf_layout' => 'built_in', 'soffice_path' => null,
+        'invoice_pdf_layout' => 'built_in', 'soffice_path' => null, 'remember_days' => 30,
     ];
 
     protected function casts(): array

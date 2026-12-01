@@ -54,6 +54,7 @@ document.querySelectorAll('[data-passkey]').forEach(form => {
             if (!credential) throw new Error('No passkey was selected.');
             const body = { credential: credential.toJSON() };
             if (registration) body.name = form.elements.name.value.trim();
+            else body.remember = document.querySelector('input[name="remember"]')?.checked ?? false;
 
             const response = await readJson(await fetch(form.action, {
                 method: 'POST',
