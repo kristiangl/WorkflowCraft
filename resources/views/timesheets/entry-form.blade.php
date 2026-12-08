@@ -7,6 +7,10 @@
     @csrf
     @if($entry) @method('PUT') @endif
     <input type="hidden" name="entry_form" value="{{ $entry?->id ?? 'new' }}">
+    @unless($entry)
+        <input type="hidden" name="calendar_event" value="{{ $retain ? old('calendar_event') : '' }}">
+        <p class="notice calendar-preview" data-calendar-preview hidden>Preview from your calendar: <strong data-calendar-title></strong> <button type="button" class="text-link" data-calendar-clear>Clear</button></p>
+    @endunless
     <div class="form-grid">
         <label>Job <select name="job_id" data-job required>
             <option value="">Select a job</option>

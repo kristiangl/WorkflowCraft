@@ -9,6 +9,8 @@ use App\Models\Organisation;
 use App\Models\PayrollPeriod;
 use App\Models\TimesheetEntry;
 use App\Models\TimesheetWeek;
+use App\Services\Calendar\CalendarEvents;
+use App\Services\Calendar\EventMatcher;
 use App\Services\Payroll;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
@@ -73,7 +75,11 @@ class TimesheetController extends Controller
             'entry_date' => ['required', 'date_format:Y-m-d', 'before_or_equal:'.$this->today()],
             'hours' => ['required', 'numeric', 'decimal:0,2', 'between:0.01,24'],
             'notes' => ['nullable', 'string', 'max:2000'],
+            'calendar_event' => ['nullable', 'string', 'size:40', 'alpha_num'],
         ]);
+        if ($entry) {
+            unset($data['calendar_event']);
+        }
         // Pay multipliers and leave-accrual flags affect gross pay, so only a reviewer sets them (see adjust()).
         if ($rounding = (int) Organisation::option('time_rounding')) {
             // Round up to the organisation's time unit, e.g. 6 minutes.
@@ -97,6 +103,11 @@ class TimesheetController extends Controller
             } else {
                 $sheet = TimesheetWeek::firstOrCreate(['user_id' => $user->id, 'week_start' => $start->toDateString(), 'organisation_id' => Organisation::currentId()]);
                 $sheet = $this->editable($sheet->id, $user->id);
+            }
+
+            if (! empty($data['calendar_event']) && TimesheetEntry::where('calendar_event', $data['calendar_event'])
+                ->whereHas('week', fn ($week) => $week->where('user_id', $user->id))->exists()) {
+                throw ValidationException::withMessages(['calendar_event' => 'That calendar event is already on your timesheet.']);
             }
 
             $assignment = JobTask::whereHas('job')->whereHas('task')->with(['task', 'job'])->findOrFail($data['job_task_id']);
@@ -226,10 +237,27 @@ class TimesheetController extends Controller
                 ->orWhereIn('id', $entries->pluck('job_task_id'));
         })->with(['job', 'task'])->get()->sortBy(fn ($assignment) => $assignment->job->job_number.' '.$assignment->task->name) : collect();
 
+        $calendar = $editable && auth()->user()->calendar_url ? $this->calendar($start, $assignments) : null;
+
         $leave = LeaveRequest::where('user_id', $sheet?->user_id ?? auth()->id())
             ->whereBetween('leave_date', [$start->toDateString(), $start->addDays(6)->toDateString()])->orderBy('leave_date')->get();
 
-        return view('timesheets.week', compact('sheet', 'start', 'entries', 'editable', 'review', 'assignments', 'leave') + ['today' => $this->today()]);
+        return view('timesheets.week', compact('sheet', 'start', 'entries', 'editable', 'review', 'assignments', 'leave', 'calendar') + ['today' => $this->today()]);
+    }
+
+    /** The person's calendar events this week, each with a suggested job, task and notes, and whether it was added already. */
+    private function calendar(CarbonImmutable $start, $assignments): array
+    {
+        $result = app(CalendarEvents::class)->week(auth()->user(), $start, request()->boolean('refresh_calendar'));
+        $open = $assignments->filter(fn (JobTask $assignment) => ! $assignment->is_complete && in_array($assignment->job->state, ['active', 'on_hold'], true));
+        $matcher = new EventMatcher($open, request()->attributes->get('organisation_membership')?->default_task_id);
+        $added = TimesheetEntry::whereIn('calendar_event', array_column($result['events'], 'key'))
+            ->whereHas('week', fn ($week) => $week->where('user_id', auth()->id()))->pluck('calendar_event')->flip();
+        $today = $this->today();
+
+        return ['error' => $result['error'], 'events' => array_map(fn (array $event) => $event + [
+            'suggestion' => $matcher->suggest($event), 'added' => isset($added[$event['key']]), 'future' => $event['date'] > $today,
+        ], $result['events'])];
     }
 
     private function editable(int $id, int $userId): TimesheetWeek

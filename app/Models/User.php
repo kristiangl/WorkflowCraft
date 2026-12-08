@@ -86,6 +86,7 @@ class User extends Authenticatable implements PasskeyUser
         'remember_token',
         'two_factor_secret',
         'two_factor_recovery_codes',
+        'calendar_url',
     ];
 
     /**
@@ -99,6 +100,7 @@ class User extends Authenticatable implements PasskeyUser
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
             'is_active' => 'boolean',
+            'calendar_url' => 'encrypted',
         ];
     }
 }

@@ -10,7 +10,7 @@ class OrganisationMembership extends Model
 {
     public const ROLES = ['admin', 'manager', 'staff'];
 
-    protected $fillable = ['organisation_id', 'role', 'base_pay_rate', 'accepted_at', 'suspended_at'];
+    protected $fillable = ['organisation_id', 'role', 'base_pay_rate', 'accepted_at', 'suspended_at', 'default_task_id'];
 
     protected function casts(): array
     {

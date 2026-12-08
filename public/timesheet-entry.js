@@ -30,3 +30,32 @@ document.querySelectorAll('[data-entry-form]').forEach(form => {
     job.addEventListener('change', update);
     update();
 });
+
+// Calendar events: clicking one previews it in the Add form, ready to add.
+const addForm = document.querySelector('[data-entry-form] input[name="calendar_event"]')?.form;
+if (addForm) {
+    const banner = addForm.querySelector('[data-calendar-preview]');
+    const clear = () => {
+        addForm.elements.calendar_event.value = '';
+        banner.hidden = true;
+        document.querySelectorAll('.calendar-event.selected').forEach(button => button.classList.remove('selected'));
+    };
+    addForm.querySelector('[data-calendar-clear]').addEventListener('click', () => { clear(); addForm.reset(); addForm.elements.job_id.dispatchEvent(new Event('change')); });
+    document.querySelectorAll('[data-calendar-event]').forEach(button => button.addEventListener('click', () => {
+        const event = JSON.parse(button.dataset.calendarEvent);
+        clear();
+        button.classList.add('selected');
+        const fields = addForm.elements;
+        fields.job_id.value = event.job ?? '';
+        fields.job_id.dispatchEvent(new Event('change'));
+        if (event.task) fields.job_task_id.value = event.task;
+        fields.entry_date.value = event.date;
+        fields.hours.value = event.hours;
+        fields.notes.value = event.notes;
+        fields.calendar_event.value = event.key;
+        banner.querySelector('[data-calendar-title]').textContent = event.title;
+        banner.hidden = false;
+        addForm.closest('section').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        (event.job ? (event.task ? addForm.querySelector('[data-submit]') : fields.job_task_id) : fields.job_id).focus({ preventScroll: true });
+    }));
+}

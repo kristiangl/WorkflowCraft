@@ -9,7 +9,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class TimesheetEntry extends Model
 {
-    protected $fillable = ['job_task_id', 'entry_date', 'hours', 'notes', 'is_billable', 'pay_rate', 'billable_rate', 'multiplier', 'multiply_billable', 'is_ordinary'];
+    protected $fillable = ['job_task_id', 'entry_date', 'hours', 'notes', 'is_billable', 'pay_rate', 'billable_rate', 'multiplier', 'multiply_billable', 'is_ordinary', 'calendar_event'];
 
     protected function casts(): array
     {

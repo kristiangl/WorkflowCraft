@@ -24,6 +24,39 @@
     @endforeach
     <div class="timesheet-total"><span>Total hours</span><strong>{{ number_format($entries->sum('hours'), 2) }}</strong>@if($leave->where('status', '!=', 'declined')->isNotEmpty())<small>+ {{ number_format($leave->where('status', '!=', 'declined')->sum('hours'), 2) }} h leave</small>@endif</div>
 </section>
+@if($calendar)
+    <section class="panel padded calendar-week" aria-labelledby="calendar-heading">
+        <div class="panel-heading compact">
+            <div><h2 id="calendar-heading">From your calendar</h2><p>Choose an event to preview it as a time entry, then add it.</p></div>
+            <a class="button subdued" href="{{ route('timesheets.index', ['week' => $start->toDateString(), 'refresh_calendar' => 1]) }}">↻ Refresh</a>
+        </div>
+        @if($calendar['error'])
+            <p class="errors" role="alert">{{ $calendar['error'] }} <a class="text-link" href="{{ route('account.index') }}#calendar">Calendar settings</a></p>
+        @elseif($calendar['events'] === [])
+            <p class="muted">No timed events in your calendar this week.</p>
+        @else
+            <div class="calendar-days">
+                @foreach(range(0, 6) as $offset)
+                    @php($day = $start->addDays($offset)->toDateString())
+                    @php($dayEvents = array_filter($calendar['events'], fn ($event) => $event['date'] === $day))
+                    <div class="calendar-day">
+                        <h3>{{ $start->addDays($offset)->format('D j') }}</h3>
+                        @foreach($dayEvents as $event)
+                            @php($job = $event['suggestion']['job'] ? $assignments->firstWhere('work_job_id', $event['suggestion']['job'])?->job : null)
+                            <button type="button" class="calendar-event" @disabled($event['added'] || $event['future'])
+                                data-calendar-event="{{ json_encode(['key' => $event['key'], 'title' => $event['title']] + $event['suggestion']) }}"
+                                title="{{ $event['added'] ? 'Already on your timesheet' : ($event['future'] ? 'Can be added on the day' : 'Preview as a time entry') }}">
+                                <span class="calendar-time">{{ $event['start'] }}–{{ $event['end'] }} · <span class="nowrap">{{ number_format($event['minutes'] / 60, 2) }} h</span></span>
+                                <strong>{{ $event['title'] }}</strong>
+                                <span class="calendar-match">{{ $event['added'] ? '✓ Added' : ($job ? $job->job_number.' · '.$job->name : 'No job number found') }}</span>
+                            </button>
+                        @endforeach
+                    </div>
+                @endforeach
+            </div>
+        @endif
+    </section>
+@endif
 <div class="detail-grid">
     <section class="panel padded">
         <h2>Time entries</h2>
@@ -78,7 +111,7 @@
     </section>
     @if($editable)
         <section class="panel padded">
-            <h2>Add time or leave</h2>
+            <h2 id="add-entry">Add time or leave</h2>
             @include('timesheets.entry-form', ['entry' => null])
             @if($assignments->isEmpty())<p class="muted">An open job task is needed before you can add time. Leave can be requested now.</p>@endif
         </section>

@@ -27,7 +27,8 @@ Route::post('/wallboard/{organisation}', [\App\Http\Controllers\WallboardControl
     ->middleware('throttle:10,1')->name('wallboard.unlock');
 
 Route::middleware(['auth', SelectOrganisation::class, \App\Http\Middleware\RequireTwoFactor::class])->group(function () {
-    Route::view('/account', 'account.index')->name('account.index');
+    Route::get('/account', [\App\Http\Controllers\AccountController::class, 'index'])->name('account.index');
+    Route::put('/account/calendar', [\App\Http\Controllers\AccountController::class, 'calendar'])->middleware('throttle:10,1')->name('account.calendar');
     Route::get('/account/security', function (Request $request) {
         return response()->view('security.index', ['passkeys' => $request->user()->passkeys()->latest()->get()])
             ->header('Cache-Control', 'no-store, private');
