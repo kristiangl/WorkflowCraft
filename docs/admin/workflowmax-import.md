@@ -1,0 +1,64 @@
+# WorkflowMax import
+
+WorkflowCraft can import an organisation export from WorkflowMax by BlueRock. Open **Settings → Import** (administrators only).
+
+## What you need
+
+An organisation-export ZIP from WorkflowMax. The upload limit is 20 MiB, and your host must allow uploads of that size. The ZIP is read from a temporary upload and is never extracted into the application directories.
+
+The export must contain at least clients, job statuses, jobs, tasks and job tasks. Other files are used when present.
+
+## What is imported
+
+- **Clients** with contact details, ABN, ACN, addresses, contacts and other client fields. TFNs are deliberately left out.
+- **Jobs** with descriptions, categories, client contacts, order numbers, start, due and completed dates, managers, budgets, phases, team members and job notes.
+- **The task catalogue**, job tasks with estimates, rates, billability and completion, and staff allocations.
+- **Custom fields** and their client and job values.
+- **Invoices** with their original WorkflowMax numbers, task and cost lines (including credits), GST exactly as issued, draft, unpaid, paid and cancelled states, and every payment.
+- **Job costs.** Costs an invoice billed are linked to that invoice so they are never billed again. Billable costs no invoice billed wait for review on the job's Expenses tab.
+- **Historical time**, matched to members by email.
+
+Skipped because WorkflowCraft has no equivalent: lead stages and accounting-export settings.
+
+## Step by step
+
+1. **Choose the ZIP** and run the preview.
+2. **Read the preview.** It runs the whole import and rolls it back, so its counts and warnings are exactly what the import will do.
+3. **Match staff.** The preview lists every WorkflowMax staff member, matched to a member by email where possible. For each person choose:
+   - **Assign to member**, to link them to an existing member.
+   - **Create staff member**, to make a new account from their WorkflowMax name, email and base rate. They set a password with *Forgot password*. People WorkflowMax lists as no longer working are created with access suspended.
+   - **Don't import**, to skip them and their time.
+
+   Use the filter and search, or select many people and apply one action to all of them. If an email already belongs to an account in another organisation it is not duplicated. Invite that account from the team page, then assign it.
+4. **Run the import.**
+
+Your staff choices are saved and reused by later imports and by the separate historical time import.
+
+## Importing again
+
+Run the import again with the same or a newer export and it adds only what is missing. Records already in WorkflowCraft, including those from earlier core-only imports, are matched by WorkflowMax ID, client name, job number or task name. Only missing records and empty fields are filled, so changes you made in WorkflowCraft are kept.
+
+## Importing historical time on its own
+
+**Import historical time** (Import → Time) imports time without the rest of the export. Imported time is read-only. It appears under **Timesheets → Imported time**, in a job's Time tab and in reports as source "Imported". It does not feed invoices or payroll.
+
+## Starting again
+
+**Reset imported data** on the import page lets you import from scratch. It removes the organisation's:
+
+- clients, contacts and addresses
+- jobs and tasks
+- timesheets, imported time, expenses and receipts
+- invoices and payments
+- custom fields
+
+It keeps accounts, team members, pay rates, leave, settings and document templates. It asks for your password and the organisation's name, and saves a copy of a SQLite database to the backup folder first.
+
+Reset is **unavailable once a payroll period has been locked**, so payroll history stays intact.
+
+## Tips
+
+- Import before staff start logging time in WorkflowCraft.
+- Check the preview's warnings, especially unmatched staff and invoices.
+- After importing, set the invoice number sequence in **Settings → General → Numbering** so new invoices continue after your imported ones. Imported invoices keep their original numbers and WorkflowCraft skips numbers already used.
+- Keep the original export ZIP.
