@@ -12,7 +12,7 @@ document.querySelectorAll('[data-entry-form]').forEach(form => {
         form.querySelectorAll('[data-leave-only]').forEach(field => { field.hidden = !leave; });
         form.querySelectorAll('[data-time-only] select, [data-time-only] textarea').forEach(input => { input.disabled = leave; });
         form.querySelectorAll('[data-leave-only] select').forEach(input => { input.disabled = !leave; });
-        // Leave can be booked ahead; time only up to today.
+        // Leave can be booked ahead; time up to today, or the whole week if the organisation allows future time.
         date.max = leave ? form.dataset.weekEnd : form.dataset.timeMax;
         if (adding) submit.textContent = leave ? 'Request leave' : 'Add entry';
 

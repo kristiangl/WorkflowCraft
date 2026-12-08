@@ -48,6 +48,7 @@ Choose the standard layout, the layout designed in the app, or the uploaded Word
 | --- | --- |
 | Round time entries up to | No rounding, or 5, 6, 10, 15, 20 or 30 minutes. Applies to entries entered after you change it. |
 | Show time as | Decimal (1.50) or hours and minutes (1:30). Applies everywhere time is displayed. |
+| Allow time entries on future dates | On by default. Staff can date time later in the week shown, for planning or adding calendar events ahead. Turn it off to limit time to today and earlier. Leave can always be booked ahead. |
 
 ## Lock dates
 

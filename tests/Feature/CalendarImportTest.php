@@ -166,7 +166,11 @@ ICS;
         $page = $this->get(route('timesheets.index', ['week' => '2026-11-23']))->assertOk()->assertSee('From your calendar')->assertSee('367 design review');
         $review = collect($page->viewData('calendar')['events'])->firstWhere('title', '367 design review');
         $this->assertSame(['job' => $job->id, 'task' => $assignment->id, 'date' => '2026-11-24', 'hours' => '1.50'], array_intersect_key($review['suggestion'], array_flip(['job', 'task', 'date', 'hours'])));
-        $this->assertTrue(collect($page->viewData('calendar')['events'])->firstWhere('date', '2026-11-28')['future']);
+        // Future events can be added unless the organisation turns future time off.
+        $this->assertFalse(collect($page->viewData('calendar')['events'])->firstWhere('date', '2026-11-28')['future']);
+        \App\Models\Organisation::whereKey(1)->update(['settings' => ['future_time' => false]]);
+        $this->assertTrue(collect($this->get(route('timesheets.index', ['week' => '2026-11-23']))->viewData('calendar')['events'])->firstWhere('date', '2026-11-28')['future']);
+        \App\Models\Organisation::whereKey(1)->update(['settings' => null]);
 
         $add = ['job_id' => $job->id, 'job_task_id' => $assignment->id, 'entry_date' => '2026-11-24', 'hours' => '1.50',
             'notes' => $review['suggestion']['notes'], 'calendar_event' => $review['key']];

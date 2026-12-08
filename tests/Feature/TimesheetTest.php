@@ -109,4 +109,24 @@ class TimesheetTest extends TestCase
         $this->actingAs($staff)->delete(route('leave.cancel', $leave))->assertRedirect();
         $this->assertDatabaseCount('leave_requests', 0);
     }
+
+    public function test_future_time_follows_the_organisation_setting(): void
+    {
+        $this->travelTo('2026-11-25 10:00:00');
+        $staff = User::factory()->create(['is_active' => true]);
+        $job = WorkJob::create(['client_id' => Client::create(['name' => 'Example client'])->id, 'job_number' => 'W-1', 'name' => 'Survey']);
+        $assignment = $job->jobTasks()->create(['task_id' => Task::create(['name' => 'Site work'])->id]);
+        $entry = ['job_id' => $job->id, 'job_task_id' => $assignment->id, 'entry_date' => '2026-11-27', 'hours' => '2'];
+
+        // Allowed by default, up to the end of the week shown.
+        $this->actingAs($staff)->get(route('timesheets.index'))->assertSee('data-time-max="2026-11-29"', false);
+        $this->post(route('timesheets.store'), $entry)->assertSessionHasNoErrors();
+        $this->get(route('timesheets.index', ['week' => '2026-11-30']))->assertDontSee('<option value="leave" selected', false);
+
+        \App\Models\Organisation::whereKey(1)->update(['settings' => ['future_time' => false]]);
+        $this->get(route('timesheets.index'))->assertSee('data-time-max="2026-11-25"', false);
+        $this->post(route('timesheets.store'), $entry)->assertSessionHasErrors('entry_date');
+        $this->post(route('timesheets.store'), ['entry_date' => '2026-11-25'] + $entry)->assertSessionHasNoErrors();
+        $this->assertDatabaseCount('timesheet_entries', 2);
+    }
 }

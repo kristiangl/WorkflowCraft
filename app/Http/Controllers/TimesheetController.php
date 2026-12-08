@@ -72,7 +72,7 @@ class TimesheetController extends Controller
         }
         $data = $request->validate([
             'job_task_id' => ['required', 'integer', Rule::exists('job_tasks', 'id')],
-            'entry_date' => ['required', 'date_format:Y-m-d', 'before_or_equal:'.$this->today()],
+            'entry_date' => ['required', 'date_format:Y-m-d', ...(Organisation::option('future_time') ? [] : ['before_or_equal:'.$this->today()])],
             'hours' => ['required', 'numeric', 'decimal:0,2', 'between:0.01,24'],
             'notes' => ['nullable', 'string', 'max:2000'],
             'calendar_event' => ['nullable', 'string', 'size:40', 'alpha_num'],
@@ -254,9 +254,10 @@ class TimesheetController extends Controller
         $added = TimesheetEntry::whereIn('calendar_event', array_column($result['events'], 'key'))
             ->whereHas('week', fn ($week) => $week->where('user_id', auth()->id()))->pluck('calendar_event')->flip();
         $today = $this->today();
+        $future = (bool) Organisation::option('future_time');
 
         return ['error' => $result['error'], 'events' => array_map(fn (array $event) => $event + [
-            'suggestion' => $matcher->suggest($event), 'added' => isset($added[$event['key']]), 'future' => $event['date'] > $today,
+            'suggestion' => $matcher->suggest($event), 'added' => isset($added[$event['key']]), 'future' => ! $future && $event['date'] > $today,
         ], $result['events'])];
     }
 

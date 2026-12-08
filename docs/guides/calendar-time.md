@@ -33,7 +33,7 @@ Choose **Clear** on the preview to empty the form without adding anything.
 Each card shows the time, hours, title and the job it matched, or "No job number found". Some cards can't be clicked:
 
 - **✓ Added**: you have already added this event. Each event occurrence can only be added once.
-- Events later than today stay greyed out until their day, because time can't be logged in the future.
+- If your organisation has turned off future time entries, events later than today stay greyed out until their day.
 
 All-day events, cancelled events and events with no length don't appear. Repeating events show each occurrence in the week, including any moved or skipped occurrences.
 

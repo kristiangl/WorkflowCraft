@@ -55,6 +55,7 @@ class SettingsController extends Controller
             'cost_markup' => 'required|numeric|between:0,1000',
             'time_rounding' => 'required|in:0,5,6,10,15,20,30',
             'time_format' => 'required|in:decimal,clock',
+            'future_time' => 'sometimes|boolean',
             'wip_lock_date' => 'nullable|date_format:Y-m-d',
             'period_lock_date' => 'nullable|date_format:Y-m-d',
             'require_two_factor' => 'required|boolean',
@@ -103,6 +104,9 @@ class SettingsController extends Controller
         }
         $settings['job_auto'] = (bool) $settings['job_auto'];
         $settings['require_two_factor'] = (bool) $settings['require_two_factor'];
+        if (array_key_exists('future_time', $settings)) {
+            $settings['future_time'] = (bool) $settings['future_time'];
+        }
         if (array_key_exists('wallboard_enabled', $settings)) {
             $settings['wallboard_enabled'] = (bool) $settings['wallboard_enabled'];
         }

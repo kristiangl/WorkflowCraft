@@ -11,7 +11,7 @@ Time is logged on a Monday to Sunday week. Each entry is against a job task, so 
 
 Rules enforced when you save:
 
-- The date cannot be in the future (in the organisation's timezone).
+- The date can be later in the week, unless an administrator has turned off **Allow time entries on future dates** (**Settings → General → Time**). Then it can't be after today, in the organisation's timezone.
 - Hours are 0.01 to 24 per entry, and total time on one day cannot exceed 24.
 - The job must be Active or On hold, and the task not marked complete. You can still edit an existing entry on a job that has since closed, as long as you keep the same task.
 - If the organisation rounds time (**Settings → General → Time**), hours are rounded **up** to the chosen unit: 5, 6, 10, 15, 20 or 30 minutes.

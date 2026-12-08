@@ -92,6 +92,8 @@
                 <option value="clock" @selected($v('time_format') === 'clock')>Hours and minutes, e.g. 1:30</option>
             </select></label>
         </div>
+        <input type="hidden" name="future_time" value="0">
+        <label class="check"><input type="checkbox" name="future_time" value="1" @checked($v('future_time'))> Allow time entries on future dates, for example to plan the rest of the week or add calendar events ahead of time</label>
     </section>
 
     <section class="panel padded form-panel">
