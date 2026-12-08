@@ -20,6 +20,8 @@ Rules enforced when you save:
 
 You can log **leave** from the same form. See [Leave and payroll](leave-and-payroll.md#requesting-leave).
 
+If you keep your time in a calendar, link it under **My account → Calendar** and add events from the timesheet with a click. See [Adding time from your calendar](calendar-time.md).
+
 ## What an entry stores
 
 When you create an entry (or change its job task), WorkflowCraft captures:

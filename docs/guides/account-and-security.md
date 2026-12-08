@@ -40,6 +40,10 @@ An administrator can require everyone to use an authenticator app or a passkey (
 
 Use **Forgot password** on the sign-in page. This needs mail to be configured (see [Configuration](../reference/configuration.md#mail)). If it is not, whoever runs the server can set a password over SSH. See [Command-line tools](../reference/command-line.md).
 
+## Calendar
+
+On the **Profile** tab, the **Calendar** section links a private iCal (.ics) calendar address and sets your default task, so you can add calendar events to your timesheet. See [Adding time from your calendar](calendar-time.md).
+
 ## Organisations
 
 If you belong to more than one organisation, switch from this tab or by clicking the organisation name at the top of any page. Pending invitations appear here until you accept them. Your role and pay rate are separate in each organisation.

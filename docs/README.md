@@ -10,7 +10,7 @@ The pages describe the current behaviour of the code in this repository. If a pa
 | --- | --- |
 | Setting up a new installation | [Installation](getting-started/installation.md), then [First launch](getting-started/first-launch.md) |
 | Moving from WorkflowMax | [WorkflowMax import](admin/workflowmax-import.md) |
-| A staff member logging time | [Timesheets](guides/timesheets.md), [Expenses](guides/expenses.md), [Leave and payroll](guides/leave-and-payroll.md) |
+| A staff member logging time | [Timesheets](guides/timesheets.md), [Adding time from your calendar](guides/calendar-time.md), [Expenses](guides/expenses.md), [Leave and payroll](guides/leave-and-payroll.md) |
 | A manager running jobs and billing | [Jobs and tasks](guides/jobs-and-tasks.md), [Invoicing](guides/invoicing.md) |
 | An administrator | [Team and organisations](admin/team-and-organisations.md), [Settings](admin/settings.md), [Updates and backups](admin/updates-and-backups.md) |
 | A developer | [Architecture](development/architecture.md), [Testing](development/testing.md), [Releasing](development/releasing.md) |
@@ -29,6 +29,7 @@ The pages describe the current behaviour of the code in this repository. If a pa
 - [Jobs and tasks](guides/jobs-and-tasks.md)
 - [Clients](guides/clients.md)
 - [Timesheets](guides/timesheets.md)
+- [Adding time from your calendar](guides/calendar-time.md)
 - [Expenses](guides/expenses.md)
 - [Invoicing](guides/invoicing.md)
 - [Leave and payroll](guides/leave-and-payroll.md)
