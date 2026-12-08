@@ -15,6 +15,16 @@ WorkflowCraft is a self-hosted, open-source operations workspace for service bus
 - Create an organisation on first launch, invite team members, link existing accounts and switch organisations. Administrators change member roles and suspend or restore access. Accounts support email password resets, profile and password changes, authenticator-app verification and passkeys over HTTPS. “Keep me signed in” on the sign-in page lasts 30 days by default; an installation admin can change that, or turn it off, under **Settings → Security**. Sessions otherwise end after 8 hours idle (`SESSION_LIFETIME`, in minutes), and a form submitted after its session expired returns with what was typed instead of showing “Page expired”.
 - Preview a WorkflowMax export and import clients, contacts, jobs, tasks, invoices, payments, job costs, custom fields and historical time. Importing again adds only what is missing.
 
+## Documentation
+
+The [knowledge base](docs/README.md) covers installing, using and administering WorkflowCraft, plus reference pages and developer notes. Good places to start:
+
+- [Installation](docs/getting-started/installation.md) and [first launch](docs/getting-started/first-launch.md)
+- [Roles and permissions](docs/reference/roles-and-permissions.md)
+- [Invoicing](docs/guides/invoicing.md) and [leave and payroll](docs/guides/leave-and-payroll.md)
+- [Troubleshooting](docs/admin/troubleshooting.md) and the [FAQ](docs/reference/faq.md)
+- [Contributing](CONTRIBUTING.md)
+
 ## Screenshots
 
 The dashboard and office wallboard below use fictional records from the local demo seeder.
