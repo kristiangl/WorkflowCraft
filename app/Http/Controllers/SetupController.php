@@ -148,6 +148,7 @@ class SetupController extends Controller
         return view('setup.import', [
             'organisation' => Organisation::current(),
             'resetBlocker' => app(OrganisationReset::class)->blocker(),
+            'connection' => \App\Models\WorkflowMaxConnection::first(),
             'sqlite' => DB::connection()->getDriverName() === 'sqlite',
         ]);
     }

@@ -13,6 +13,40 @@
 </div>
 @include('partials.settings-tabs')
 
+@if($organisation->name)
+<section class="panel padded form-panel" id="workflowmax-api">
+    <h2>WorkflowMax API connection</h2>
+    <p>Connect straight to your WorkflowMax account to import its full history, including which time has been invoiced.</p>
+    @error('workflowmax')<div class="errors" role="alert">{{ $message }}</div>@enderror
+    @if($connection?->connected())
+        <p class="notice">Connected to {{ $connection->account_name ?? 'WorkflowMax' }}{{ $connection->connected_at ? ' since '.$connection->connected_at->timezone(\App\Models\Organisation::timezone())->format('j M Y') : '' }}.</p>
+        <div class="actions">
+            <form method="post" action="{{ route('setup.workflowmax.test') }}">@csrf<button class="button subdued">Test connection</button></form>
+            <form method="post" action="{{ route('setup.workflowmax.connect') }}">@csrf<button class="button subdued">Reconnect</button></form>
+            <form method="post" action="{{ route('setup.workflowmax.disconnect') }}" onsubmit="return confirm('Disconnect WorkflowMax and remove its app details?')">@csrf @method('DELETE')<button class="button subdued">Disconnect</button></form>
+        </div>
+    @else
+        <ol class="steps">
+            <li>In the WorkflowMax Developer Portal, create an app with this <strong>Redirect URL</strong>:
+                <input type="text" readonly value="{{ \App\Services\WorkflowMaxApi\WorkflowMaxClient::redirectUri() }}" onclick="this.select()" aria-label="Redirect URL"></li>
+            <li>Paste the app’s Client ID and Client Secret below and save. The secret is stored encrypted.</li>
+            <li>Choose <strong>Connect to WorkflowMax</strong> and approve access. You need the “Authorize 3rd Party Full Access” privilege in WorkflowMax.</li>
+        </ol>
+        <form class="form-stack" method="post" action="{{ route('setup.workflowmax.credentials') }}">
+            @csrf @method('PUT')
+            <div class="form-grid">
+                <label>Client ID <input name="client_id" value="{{ old('client_id', $connection?->client_id) }}" autocomplete="off" required></label>
+                <label>Client Secret <input name="client_secret" type="password" autocomplete="new-password" placeholder="{{ $connection ? 'Saved. Leave blank to keep it' : '' }}" @unless($connection) required @endunless></label>
+            </div>
+            <div><button class="button subdued">Save app details</button></div>
+        </form>
+        @if($connection)
+            <form method="post" action="{{ route('setup.workflowmax.connect') }}">@csrf<button class="button primary">Connect to WorkflowMax</button></form>
+        @endif
+    @endif
+</section>
+@endif
+
 <section class="panel padded form-panel">
     <h2>WorkflowMax by BlueRock</h2>
     @if($organisation->name === null)

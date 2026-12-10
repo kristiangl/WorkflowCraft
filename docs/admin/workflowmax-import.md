@@ -38,6 +38,17 @@ Your staff choices are saved and reused by later imports and by the separate his
 
 Run the import again with the same or a newer export and it adds only what is missing. Records already in WorkflowCraft, including those from earlier core-only imports, are matched by WorkflowMax ID, client name, job number or task name. Only missing records and empty fields are filled, so changes you made in WorkflowCraft are kept.
 
+## Connecting with the WorkflowMax API
+
+The API connection lets WorkflowCraft read your WorkflowMax account directly, including which time has been invoiced. Set it up once under **Settings → Import → WorkflowMax API connection**:
+
+1. In the WorkflowMax Developer Portal, create an app. Use the **Redirect URL** shown on the import page: your WorkflowCraft address followed by `/setup/import/workflowmax/callback`, for example `https://jobs.example.com.au/setup/import/workflowmax/callback`. It must be HTTPS and match exactly.
+2. Paste the app's Client ID and Client Secret into WorkflowCraft and save. The secret and the sign-in tokens are stored encrypted.
+3. Choose **Connect to WorkflowMax** and approve access. The person connecting needs the "Authorize 3rd Party Full Access" privilege in WorkflowMax.
+4. Use **Test connection** to check it. WorkflowCraft refreshes the sign-in by itself; if it isn't used for 60 days, connect again.
+
+The server must be able to reach `https://oauth.workflowmax.com` and `https://api.workflowmax.com`. Importing through the connection is being added in a following release.
+
 ## Switch-over date
 
 Set **Switched from WorkflowMax on** (Settings → Import → Switch-over date) to the day you started recording time in WorkflowCraft. Imported time on or after that date moves onto each person's timesheet as normal entries: they can edit and submit them, and once approved they're paid and invoiced here like any other time. Time before the date stays as read-only history, because WorkflowMax already paid and invoiced it.

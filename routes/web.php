@@ -153,6 +153,14 @@ Route::middleware(['auth', SelectOrganisation::class, \App\Http\Middleware\Requi
         Route::post('/cancel', 'cancel')->name('cancel');
     });
 
+    Route::prefix('setup/import/workflowmax')->name('setup.workflowmax.')->controller(\App\Http\Controllers\WorkflowMaxConnectionController::class)->group(function () {
+        Route::put('/app', 'credentials')->name('credentials');
+        Route::post('/connect', 'connect')->middleware('throttle:10,1')->name('connect');
+        Route::get('/callback', 'callback')->middleware('throttle:10,1')->name('callback');
+        Route::post('/test', 'test')->middleware('throttle:10,1')->name('test');
+        Route::delete('/', 'disconnect')->name('disconnect');
+    });
+
     Route::prefix('setup')->name('setup.')->controller(SetupController::class)->group(function () {
         Route::get('/team', 'team')->name('team');
         Route::post('/organisation', 'nameOrganisation')->name('name');
