@@ -5,9 +5,11 @@ Time is logged on a timesheet that covers a Monday-to-Sunday week, or a fortnigh
 ## Logging time
 
 1. Open **Timesheets → My timesheet**. Use the previous and next buttons to move between weeks (or fortnights).
-2. In the entry form, choose a **job**, then one of that job's **tasks**.
+2. In the entry form, start typing a job number or part of the job's name in **Job** and pick it from the list (arrow keys and Enter work too), then choose one of that job's **tasks**. Type "leave" to request leave instead.
 3. Enter the date, hours and an optional note, then save. The date doesn't have to be in the timesheet on screen: the entry goes on the timesheet that covers its date, and you stay where you are with a note of the date it was saved for. Changing an existing entry's date moves it the same way.
 4. When the timesheet is complete, check the daily totals and choose **Submit week for review** (or **Submit fortnight for review**).
+
+The **Time entries** list is grouped under a heading for each day, with that day's total hours.
 
 Rules enforced when you save:
 

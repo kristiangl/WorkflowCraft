@@ -401,3 +401,19 @@ dd { margin: 6px 0 0; font-weight: 720; font-size: 14px; }
 @media (max-width: 600px) { .calendar-days { grid-template-columns: 1fr; } .calendar-day:not(:has(.calendar-event)) { display: none; } }
 
 .calendar-time .nowrap { white-space: nowrap; }
+
+/* Type-to-search select (searchable-select.js) */
+.combo-source { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+.combo { position: relative; }
+.combo input { padding-right: 30px; background: var(--surface) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23526479' stroke-width='2.5' stroke-linecap='round'%3E%3Ccircle cx='10.5' cy='10.5' r='6.5'/%3E%3Cpath d='m20 20-4.6-4.6'/%3E%3C/svg%3E") no-repeat right 11px center; }
+.combo-list { position: absolute; z-index: 30; left: 0; top: calc(100% + 4px); width: max-content; min-width: 100%; max-width: min(460px, calc(100vw - 32px)); max-height: 280px; overflow-y: auto; margin: 0; padding: 4px; list-style: none;
+    background: var(--surface); border: 1px solid #d7dfeb; border-radius: 8px; box-shadow: 0 10px 28px rgba(16, 28, 45, .14); }
+.combo-option { padding: 8px 10px; border-radius: 6px; font-size: 14px; font-weight: 500; cursor: pointer; }
+.combo-option.active { background: #e3f2ee; color: var(--action); }
+.combo-option[aria-selected="true"] { font-weight: 700; }
+.combo-option[aria-disabled="true"] { color: #94a3b4; cursor: default; }
+.combo-empty { padding: 8px 10px; font-size: 13px; color: var(--muted); }
+.entry-day { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin: 22px 0 0; padding-bottom: 6px; border-bottom: 2px solid var(--line); font-size: 14px; }
+.entry-day:first-of-type { margin-top: 14px; }
+.entry-day span { font-size: 12px; font-weight: 600; color: var(--muted); font-variant-numeric: tabular-nums; }
+.entry-day + .task-entry { border-top: 0; margin-top: 4px; }

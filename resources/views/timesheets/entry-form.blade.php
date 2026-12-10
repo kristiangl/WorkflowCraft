@@ -15,8 +15,8 @@
         <p class="notice calendar-preview" data-calendar-preview hidden>Preview from your calendar: <strong data-calendar-title></strong> <button type="button" class="text-link" data-calendar-clear>Clear</button></p>
     @endunless
     <div class="form-grid">
-        <label>Job <select name="job_id" data-job required>
-            <option value="">Select a job</option>
+        <label>Job <select name="job_id" data-job data-searchable required>
+            <option value="">Type a job number or name</option>
             @unless($entry)<option value="leave" @selected($selectedJob === 'leave')>Leave</option>@endunless
             @foreach($assignments->groupBy('work_job_id') as $jobId => $tasks)
                 @php($job = $tasks->first()->job)

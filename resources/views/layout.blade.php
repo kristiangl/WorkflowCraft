@@ -6,6 +6,7 @@
     <meta name="theme-color" content="#101c2d">
     <title>@yield('title', 'Overview') · WorkflowCraft</title>
     <link rel="stylesheet" href="{{ asset('workflow.css') }}">
+    <script src="{{ asset('searchable-select.js') }}" defer></script>
     @livewireStyles
 </head>
 <body class="@yield('mode')">

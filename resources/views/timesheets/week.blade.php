@@ -60,17 +60,20 @@
 <div class="detail-grid">
     <section class="panel padded">
         <h2>Time entries</h2>
-        @forelse($entries->concat($imported)->sortBy(fn ($entry) => $entry->entry_date->toDateString()) as $entry)
+        @forelse($entries->concat($imported)->sortBy(fn ($entry) => $entry->entry_date->toDateString())->groupBy(fn ($entry) => $entry->entry_date->toDateString()) as $date => $dayEntries)
+            @php($dayHours = $dayEntries->sum(fn ($entry) => $entry instanceof \App\Models\HistoricalTimeEntry ? $entry->minutes / 60 : (float) $entry->hours))
+            <h3 class="entry-day"><time datetime="{{ $date }}">{{ \Carbon\CarbonImmutable::parse($date)->format('l j F') }}</time> <span>{{ number_format($dayHours, 2) }} h</span></h3>
+            @foreach($dayEntries as $entry)
             @if($entry instanceof \App\Models\HistoricalTimeEntry)
                 <details class="task-entry">
-                    <summary><strong>{{ $entry->assignment->job->job_number }} · {{ $entry->assignment->task->name }}{{ $entry->assignment->label ? ' · '.$entry->assignment->label : '' }}</strong> <span class="badge neutral">{{ $entry->entry_date->format('D j M') }} · {{ number_format($entry->minutes / 60, 2) }} h</span></summary>
+                    <summary><strong>{{ $entry->assignment->job->job_number }} · {{ $entry->assignment->task->name }}{{ $entry->assignment->label ? ' · '.$entry->assignment->label : '' }}</strong> <span class="badge neutral">{{ number_format($entry->minutes / 60, 2) }} h</span></summary>
                     @if($entry->notes)<p class="latest-note">{{ $entry->notes }}</p>@endif
                     <p>{{ $entry->is_billable ? 'Billable' : 'Non-billable' }}</p>
                 </details>
                 @continue
             @endif
             <details class="task-entry" @if((string) old('entry_form') === (string) $entry->id) open @endif>
-                <summary><strong>{{ $entry->assignment->job->job_number }} · {{ $entry->assignment->task->name }}{{ $entry->assignment->label ? ' · '.$entry->assignment->label : '' }}</strong> <span class="badge neutral">{{ $entry->entry_date->format('D j M') }} · {{ $entry->hours }} h</span></summary>
+                <summary><strong>{{ $entry->assignment->job->job_number }} · {{ $entry->assignment->task->name }}{{ $entry->assignment->label ? ' · '.$entry->assignment->label : '' }}</strong> <span class="badge neutral">{{ $entry->hours }} h</span></summary>
                 @if($entry->notes)<p class="latest-note">{{ $entry->notes }}</p>@endif
                 <p>{{ $entry->is_billable ? 'Billable' : 'Non-billable' }} · {{ $entry->multiplier }}× pay{{ $entry->multiply_billable ? ' and charge-out' : '' }} · {{ $entry->is_ordinary ? 'Ordinary hours' : 'Not ordinary hours' }}</p>
                 @if($review && auth()->user()->organisationRole() === 'admin')
@@ -95,6 +98,7 @@
                     </form>
                 @endif
             </details>
+            @endforeach
         @empty
             <p>No time recorded this {{ $period->noun() }}.</p>
         @endforelse
