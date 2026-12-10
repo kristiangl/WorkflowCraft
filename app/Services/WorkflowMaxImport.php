@@ -781,7 +781,7 @@ class WorkflowMaxImport
 
     private function importTime(array $rows, array $jobTasks, array $assignments): void
     {
-        $known = HistoricalTimeEntry::pluck('source_id')->flip();
+        $known = \App\Services\Timesheets\ImportedTimeCutover::knownSources();
         $batch = [];
         foreach ($rows as $id => $row) {
             $id = (string) $id;

@@ -38,9 +38,15 @@ Your staff choices are saved and reused by later imports and by the separate his
 
 Run the import again with the same or a newer export and it adds only what is missing. Records already in WorkflowCraft, including those from earlier core-only imports, are matched by WorkflowMax ID, client name, job number or task name. Only missing records and empty fields are filled, so changes you made in WorkflowCraft are kept.
 
+## Switch-over date
+
+Set **Switched from WorkflowMax on** (Settings → Import → Switch-over date) to the day you started recording time in WorkflowCraft. Imported time on or after that date moves onto each person's timesheet as normal entries: they can edit and submit them, and once approved they're paid and invoiced here like any other time. Time before the date stays as read-only history, because WorkflowMax already paid and invoiced it.
+
+Saving the date moves matching time straight away, and later imports do the same. Entries stay as history when their timesheet is already submitted or approved, or the date is on or before the WIP lock date or in a locked payroll period. A moved entry remembers its WorkflowMax ID, so importing the export again doesn't add it twice. Clearing the date doesn't move anything back.
+
 ## Importing historical time on its own
 
-**Import historical time** (Import → Time) imports time without the rest of the export. Imported time is read-only. It appears on each person's weekly timesheet alongside their other time, and in a job's Time tab and in reports as source "Imported". It does not feed invoices or payroll.
+**Import historical time** (Import → Time) imports time without the rest of the export. Imported time before the [switch-over date](#switch-over-date) is read-only. It appears on each person's weekly timesheet alongside their other time, and in a job's Time tab and in reports as source "Imported". It does not feed invoices or payroll.
 
 ## Starting again
 

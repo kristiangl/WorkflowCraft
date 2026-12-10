@@ -52,6 +52,27 @@ class HistoricalTimeImportTest extends TestCase
         $fields = ['job_id' => $assignment->work_job_id, 'job_task_id' => $assignment->id, 'entry_date' => $imported->entry_date->toDateString()];
         $this->post(route('timesheets.store'), $fields + ['hours' => '23'])->assertSessionHasErrors('hours');
         $this->post(route('timesheets.store'), $fields + ['hours' => '22.5'])->assertSessionHasNoErrors();
+        \App\Models\TimesheetEntry::query()->delete();
+
+        // A switch-over date after the entry leaves it as history.
+        $this->actingAs($admin)->put(route('setup.cutover'), ['time_cutover' => '2026-01-04'])->assertSessionHas('notice', 'Switch-over date saved. 0 imported entries moved onto timesheets.');
+        $this->assertDatabaseCount('historical_time_entries', 1);
+
+        // On or before it, the entry becomes normal timesheet time that its owner can edit and submit.
+        $this->put(route('setup.cutover'), ['time_cutover' => '2026-01-01'])->assertSessionHas('notice', 'Switch-over date saved. 1 imported entry moved onto timesheets.');
+        $this->assertDatabaseCount('historical_time_entries', 0);
+        $moved = \App\Models\TimesheetEntry::sole();
+        $this->assertSame([$staff->id, '1.50', $imported->source_id, 'Example entry'], [$moved->week->user_id, $moved->hours, $moved->import_source, $moved->notes]);
+        $this->actingAs($staff)->put(route('timesheets.update', $moved), $fields + ['hours' => '2', 'notes' => 'Corrected'])->assertSessionHasNoErrors();
+        $this->assertSame('2.00', $moved->fresh()->hours);
+        $this->post(route('timesheets.submit', $moved->week))->assertSessionHas('notice', 'Timesheet submitted for review.');
+
+        // Importing the same export again doesn't bring the moved entry back.
+        $this->actingAs($admin)->post(route('setup.time-preview'), $input, $json)->assertOk()->assertJson(['counts' => ['already_imported' => 1]]);
+        $this->post(route('setup.preview'), $input, $json)->assertOk()->assertJson(['counts' => ['time' => ['matched' => 1]]]);
+        $this->post(route('setup.import'), $input, $json)->assertOk();
+        $this->assertDatabaseCount('historical_time_entries', 0);
+        $this->assertDatabaseCount('timesheet_entries', 1);
     }
 
     private function export(): string

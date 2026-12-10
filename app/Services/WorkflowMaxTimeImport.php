@@ -32,7 +32,7 @@ class WorkflowMaxTimeImport
             ->whereIn('model_id', User::everInCurrentOrganisation()->pluck('id'))->pluck('model_id', 'source_id');
         $assignments = JobTask::whereHas('job')->whereHas('task')->with(['job', 'task'])->get()
             ->groupBy(fn (JobTask $assignment) => $this->key($assignment->job->job_number, $assignment->task->name, $assignment->label));
-        $known = HistoricalTimeEntry::pluck('source_id')->flip();
+        $known = \App\Services\Timesheets\ImportedTimeCutover::knownSources();
         $rows = [];
         $counts = ['ready' => 0, 'already_imported' => 0, 'unmatched_staff' => 0, 'unmatched_task' => 0];
 

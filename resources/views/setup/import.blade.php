@@ -38,6 +38,17 @@
 </section>
 
 @if($organisation->name)
+<section class="panel padded form-panel" id="switch-over">
+    <h2>Switch-over date</h2>
+    <p>The day you started recording time in WorkflowCraft. Imported WorkflowMax time on or after this date moves onto people’s timesheets as normal entries they can edit and submit, and it’s paid and invoiced here once approved. Earlier time stays as read-only history, since WorkflowMax already paid and invoiced it.</p>
+    <form class="form-stack" method="post" action="{{ route('setup.cutover') }}">
+        @csrf @method('PUT')
+        <label>Switched from WorkflowMax on <input type="date" name="time_cutover" value="{{ old('time_cutover', $organisation->setting('time_cutover')) }}"></label>
+        <p class="muted">Imports run later move matching time onto timesheets the same way. Entries on submitted or approved timesheets, or on locked dates, stay as history. Clearing the date doesn’t move anything back.</p>
+        <div><button class="button primary">Save and move time</button></div>
+    </form>
+</section>
+
 <section class="panel padded form-panel">
     <h2>Reset imported data</h2>
     <p>Remove {{ $organisation->name }}’s clients, contacts, jobs, tasks, timesheets, imported time, expenses and receipts, invoices, payments and custom fields, so an export can be imported from scratch. Accounts, team members, pay rates, leave, settings and document templates are kept.</p>

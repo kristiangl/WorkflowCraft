@@ -167,6 +167,7 @@ Route::middleware(['auth', SelectOrganisation::class, \App\Http\Middleware\Requi
         Route::post('/import/preview', 'preview')->middleware('throttle:import-preview')->name('preview');
         Route::post('/import', 'import')->middleware('throttle:import-run')->name('import');
         Route::post('/import/reset', 'reset')->middleware('password.confirm')->name('reset');
+        Route::put('/import/cutover', 'cutover')->name('cutover');
         Route::get('/import/time', 'timeImportPage')->name('time-import-page');
         Route::post('/import/time/preview', 'timePreview')->middleware('throttle:import-preview')->name('time-preview');
         Route::post('/import/time', 'timeImport')->middleware('throttle:import-run')->name('time-import');

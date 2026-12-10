@@ -6,6 +6,7 @@ use App\Models\Organisation;
 use App\Models\OrganisationMembership;
 use App\Models\User;
 use App\Services\OrganisationReset;
+use App\Services\Timesheets\ImportedTimeCutover;
 use App\Services\WorkflowMaxImport;
 use App\Services\WorkflowMaxTimeImport;
 use App\Support\SetupCode;
@@ -185,9 +186,37 @@ class SetupController extends Controller
 
         $request->session()->forget('workflowmax_preview');
         $created = array_sum(array_map(fn ($outcomes) => $outcomes['created'] ?? 0, $result['counts']));
-        $request->session()->flash('notice', number_format($created).' WorkflowMax records imported.');
+        $moved = app(ImportedTimeCutover::class)->apply();
+        $request->session()->flash('notice', number_format($created).' WorkflowMax records imported.'.($moved['moved'] || $moved['kept'] ? ' '.$this->cutoverSummary($moved) : ''));
 
         return response()->json(['redirect' => route('jobs.index')]);
+    }
+
+    /** The day the organisation switched from WorkflowMax: imported time from then on moves onto timesheets. */
+    public function cutover(Request $request, ImportedTimeCutover $cutover)
+    {
+        $this->authorizeAdmin($request);
+        $date = $request->validate(['time_cutover' => 'nullable|date_format:Y-m-d'])['time_cutover'] ?? null;
+        $organisation = Organisation::current();
+        $organisation->update(['settings' => array_replace($organisation->settings ?? [], ['time_cutover' => $date])]);
+        // Settings are read through the membership loaded with the request, so hand it the saved copy.
+        $request->attributes->get('organisation_membership')?->setRelation('organisation', $organisation);
+        if (! $date) {
+            return back()->with('notice', 'Switch-over date cleared. Time already moved onto timesheets stays there.');
+        }
+        $result = $cutover->apply();
+
+        return back()->with('notice', 'Switch-over date saved. '.$this->cutoverSummary($result));
+    }
+
+    private function cutoverSummary(array $result): string
+    {
+        $text = number_format($result['moved']).' imported '.($result['moved'] === 1 ? 'entry' : 'entries').' moved onto timesheets.';
+        if ($result['kept']) {
+            $text .= ' '.number_format($result['kept']).' stayed as history because their timesheets are submitted or approved, or the dates are locked.';
+        }
+
+        return $text;
     }
 
     public function reset(Request $request, OrganisationReset $reset)
@@ -256,7 +285,9 @@ class SetupController extends Controller
         }
 
         $request->session()->forget('workflowmax_time_preview');
-        $request->session()->flash('notice', $counts['ready'].' historical entries imported. '.($counts['unmatched_staff'] + $counts['unmatched_task']).' unmatched entries skipped.');
+        $moved = app(ImportedTimeCutover::class)->apply();
+        $request->session()->flash('notice', $counts['ready'].' historical entries imported. '.($counts['unmatched_staff'] + $counts['unmatched_task']).' unmatched entries skipped.'
+            .($moved['moved'] || $moved['kept'] ? ' '.$this->cutoverSummary($moved) : ''));
 
         return response()->json(['redirect' => route('setup.time-import-page')]);
     }
