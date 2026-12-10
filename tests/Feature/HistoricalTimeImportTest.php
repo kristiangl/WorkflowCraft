@@ -36,8 +36,22 @@ class HistoricalTimeImportTest extends TestCase
         $this->post(route('setup.time-preview'), $input, $json)->assertOk()->assertJson([
             'counts' => ['ready' => 0, 'already_imported' => 1, 'unmatched_staff' => 1, 'unmatched_task' => 1], 'can_import' => false,
         ]);
-        $this->get(route('timesheets.history'))->assertOk()->assertDontSee('Example entry');
-        $this->actingAs($staff)->get(route('timesheets.history'))->assertOk()->assertSee('Example entry')->assertSee('1 h 30 m');
+        // Imported time sits on its owner's timesheet with their other time, read-only and counted in the day.
+        $imported = HistoricalTimeEntry::sole();
+        $week = ['week' => $imported->entry_date->toDateString()];
+        $this->get(route('timesheets.index', $week))->assertOk()->assertDontSee('Example entry');
+        $page = $this->actingAs($staff)->get(route('timesheets.index', $week))->assertOk()->assertSee('Example entry')->assertSee('1.50 h')
+            ->assertDontSee('Imported')->assertDontSee('>Draft</span>', false);
+        $this->assertStringContainsString('<strong>1.50</strong>', $page->getContent());
+        $this->assertStringNotContainsString(route('timesheets.delete', $imported->id), $page->getContent());
+
+        // It counts towards the 24-hour daily limit for new entries.
+        $assignment = $imported->assignment;
+        $assignment->job->update(['state' => 'active']);
+        $assignment->update(['is_complete' => false]);
+        $fields = ['job_id' => $assignment->work_job_id, 'job_task_id' => $assignment->id, 'entry_date' => $imported->entry_date->toDateString()];
+        $this->post(route('timesheets.store'), $fields + ['hours' => '23'])->assertSessionHasErrors('hours');
+        $this->post(route('timesheets.store'), $fields + ['hours' => '22.5'])->assertSessionHasNoErrors();
     }
 
     private function export(): string

@@ -48,7 +48,6 @@
         <div class="link-list">
             <a href="{{ route('timesheets.index') }}"><strong>My timesheet</strong><small>Enter and submit this week’s time</small></a>
             <a href="{{ route('leave.index') }}"><strong>Leave</strong><small>Request time off and see your balances</small></a>
-            <a href="{{ route('timesheets.history') }}"><strong>Imported time</strong><small>Your historical WorkflowMax entries</small></a>
             <a href="{{ route('account.security') }}"><strong>Sign-in security</strong><small>Password, authenticator app and passkeys</small></a>
             <a href="{{ route('organisations.index') }}"><strong>Switch organisation</strong><small>Open another workspace you belong to</small></a>
         </div>

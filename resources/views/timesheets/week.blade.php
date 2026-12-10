@@ -6,7 +6,7 @@
     <div>
         @if($review)<a class="text-link back" href="{{ route('timesheets.queue') }}">← Review queue</a>@endif
         <h1>{{ $review ? $sheet->user->name : 'Weekly timesheet' }}</h1>
-        <p>{{ $start->format('j M') }} – {{ $start->addDays(6)->format('j M Y') }} <span class="badge {{ $sheet?->status === 'approved' ? 'green' : 'neutral' }}">{{ ucfirst($sheet?->status ?? 'draft') }}</span></p>
+        <p>{{ $start->format('j M') }} – {{ $start->addDays(6)->format('j M Y') }} @if($sheet || $imported->isEmpty())<span class="badge {{ $sheet?->status === 'approved' ? 'green' : 'neutral' }}">{{ ucfirst($sheet?->status ?? 'draft') }}</span>@endif</p>
     </div>
     @unless($review)
         <div class="actions">
@@ -20,9 +20,9 @@
 <section class="panel padded timesheet-summary" aria-label="Hours by day">
     @foreach(range(0, 6) as $offset)
         @php($day = $start->addDays($offset))
-        <div><time datetime="{{ $day->toDateString() }}">{{ $day->format('D j') }}</time><strong>{{ number_format($entries->filter(fn ($entry) => $entry->entry_date->toDateString() === $day->toDateString())->sum('hours'), 2) }}</strong>@php($dayLeave = $leave->where('status', '!=', 'declined')->filter(fn ($request) => substr((string) $request->leave_date, 0, 10) === $day->toDateString())->sum('hours'))@if($dayLeave)<small>+ {{ number_format($dayLeave, 2) }} h leave</small>@endif</div>
+        <div><time datetime="{{ $day->toDateString() }}">{{ $day->format('D j') }}</time><strong>{{ number_format($entries->filter(fn ($entry) => $entry->entry_date->toDateString() === $day->toDateString())->sum('hours') + $imported->filter(fn ($entry) => $entry->entry_date->toDateString() === $day->toDateString())->sum('minutes') / 60, 2) }}</strong>@php($dayLeave = $leave->where('status', '!=', 'declined')->filter(fn ($request) => substr((string) $request->leave_date, 0, 10) === $day->toDateString())->sum('hours'))@if($dayLeave)<small>+ {{ number_format($dayLeave, 2) }} h leave</small>@endif</div>
     @endforeach
-    <div class="timesheet-total"><span>Total hours</span><strong>{{ number_format($entries->sum('hours'), 2) }}</strong>@if($leave->where('status', '!=', 'declined')->isNotEmpty())<small>+ {{ number_format($leave->where('status', '!=', 'declined')->sum('hours'), 2) }} h leave</small>@endif</div>
+    <div class="timesheet-total"><span>Total hours</span><strong>{{ number_format($entries->sum('hours') + $imported->sum('minutes') / 60, 2) }}</strong>@if($leave->where('status', '!=', 'declined')->isNotEmpty())<small>+ {{ number_format($leave->where('status', '!=', 'declined')->sum('hours'), 2) }} h leave</small>@endif</div>
 </section>
 @if($calendar)
     <section class="panel padded calendar-week" aria-labelledby="calendar-heading">
@@ -60,7 +60,15 @@
 <div class="detail-grid">
     <section class="panel padded">
         <h2>Time entries</h2>
-        @forelse($entries as $entry)
+        @forelse($entries->concat($imported)->sortBy(fn ($entry) => $entry->entry_date->toDateString()) as $entry)
+            @if($entry instanceof \App\Models\HistoricalTimeEntry)
+                <details class="task-entry">
+                    <summary><strong>{{ $entry->assignment->job->job_number }} · {{ $entry->assignment->task->name }}{{ $entry->assignment->label ? ' · '.$entry->assignment->label : '' }}</strong> <span class="badge neutral">{{ $entry->entry_date->format('D j M') }} · {{ number_format($entry->minutes / 60, 2) }} h</span></summary>
+                    @if($entry->notes)<p class="latest-note">{{ $entry->notes }}</p>@endif
+                    <p>{{ $entry->is_billable ? 'Billable' : 'Non-billable' }}</p>
+                </details>
+                @continue
+            @endif
             <details class="task-entry" @if((string) old('entry_form') === (string) $entry->id) open @endif>
                 <summary><strong>{{ $entry->assignment->job->job_number }} · {{ $entry->assignment->task->name }}{{ $entry->assignment->label ? ' · '.$entry->assignment->label : '' }}</strong> <span class="badge neutral">{{ $entry->entry_date->format('D j M') }} · {{ $entry->hours }} h</span></summary>
                 @if($entry->notes)<p class="latest-note">{{ $entry->notes }}</p>@endif

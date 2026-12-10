@@ -16,7 +16,7 @@ Permissions are checked on the server for every request, not only hidden in the 
 | | See charge-out rates | | ✓ | ✓ |
 | Clients | View, create and edit clients, contacts and addresses | | ✓ | ✓ |
 | Timesheets | Log, edit and submit own time | ✓ | ✓ | ✓ |
-| | See own imported time | ✓ | ✓ | ✓ |
+| | See own imported time on their timesheet | ✓ | ✓ | ✓ |
 | | Review queue: approve, return, reopen, set multipliers | | ✓ | ✓ |
 | | Approve own week | only if no other reviewer | only if no other reviewer | only if no other reviewer |
 | Expenses | Submit an expense on any job | ✓ | ✓ | ✓ |

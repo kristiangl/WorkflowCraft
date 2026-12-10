@@ -96,7 +96,6 @@ Route::middleware(['auth', SelectOrganisation::class, \App\Http\Middleware\Requi
 
     Route::prefix('timesheets')->name('timesheets.')->controller(TimesheetController::class)->group(function () {
         Route::get('/', 'index')->name('index');
-        Route::get('/history', 'history')->name('history');
         Route::get('/review', 'queue')->name('queue');
         Route::get('/review/{sheet}', 'review')->name('review');
         Route::post('/review/{sheet}', 'decide')->name('decide');

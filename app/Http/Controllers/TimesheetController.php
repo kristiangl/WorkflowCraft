@@ -30,15 +30,6 @@ class TimesheetController extends Controller
         return $this->page($sheet, $start);
     }
 
-    public function history(Request $request)
-    {
-        $this->active($request);
-        $entries = HistoricalTimeEntry::where('user_id', $request->user()->id)->with(['assignment.job', 'assignment.task'])
-            ->orderByDesc('entry_date')->orderByDesc('id')->paginate(25);
-
-        return view('timesheets.history', compact('entries'));
-    }
-
     public function queue(Request $request)
     {
         $this->manager($request);
@@ -118,7 +109,8 @@ class TimesheetController extends Controller
 
             $used = $sheet->entries()->where('entry_date', $data['entry_date'])
                 ->when($entry, fn ($query) => $query->whereKeyNot($entry->id))->sum('hours');
-            if (round((float) $used * 100) + round((float) $data['hours'] * 100) > 2400) {
+            $imported = HistoricalTimeEntry::where('user_id', $sheet->user_id)->whereDate('entry_date', $data['entry_date'])->sum('minutes');
+            if (round((float) $used * 100) + round($imported / 60 * 100) + round((float) $data['hours'] * 100) > 2400) {
                 throw ValidationException::withMessages(['hours' => 'Total time for one day cannot exceed 24 hours.']);
             }
 
@@ -239,10 +231,14 @@ class TimesheetController extends Controller
 
         $calendar = $editable && auth()->user()->calendar_url ? $this->calendar($start, $assignments) : null;
 
-        $leave = LeaveRequest::where('user_id', $sheet?->user_id ?? auth()->id())
-            ->whereBetween('leave_date', [$start->toDateString(), $start->addDays(6)->toDateString()])->orderBy('leave_date')->get();
+        $owner = $sheet?->user_id ?? auth()->id();
+        $week = [$start->toDateString(), $start->addDays(6)->toDateString()];
+        $leave = LeaveRequest::where('user_id', $owner)->whereBetween('leave_date', $week)->orderBy('leave_date')->get();
+        // Time brought in from WorkflowMax is part of the person's record, so it shows with their other time, read-only.
+        $imported = HistoricalTimeEntry::where('user_id', $owner)->whereBetween('entry_date', $week)
+            ->with(['assignment.job', 'assignment.task'])->orderBy('entry_date')->orderBy('id')->get();
 
-        return view('timesheets.week', compact('sheet', 'start', 'entries', 'editable', 'review', 'assignments', 'leave', 'calendar') + ['today' => $this->today()]);
+        return view('timesheets.week', compact('sheet', 'start', 'entries', 'imported', 'editable', 'review', 'assignments', 'leave', 'calendar') + ['today' => $this->today()]);
     }
 
     /** The person's calendar events this week, each with a suggested job, task and notes, and whether it was added already. */

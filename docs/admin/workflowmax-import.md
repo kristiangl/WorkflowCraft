@@ -40,7 +40,7 @@ Run the import again with the same or a newer export and it adds only what is mi
 
 ## Importing historical time on its own
 
-**Import historical time** (Import → Time) imports time without the rest of the export. Imported time is read-only. It appears under **Timesheets → Imported time**, in a job's Time tab and in reports as source "Imported". It does not feed invoices or payroll.
+**Import historical time** (Import → Time) imports time without the rest of the export. Imported time is read-only. It appears on each person's weekly timesheet alongside their other time, and in a job's Time tab and in reports as source "Imported". It does not feed invoices or payroll.
 
 ## Starting again
 

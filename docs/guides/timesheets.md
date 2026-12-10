@@ -64,6 +64,6 @@ A reviewer cannot approve their own week while another administrator or manager 
 - **Invoices** bill approved, billable, uninvoiced time up to a cutoff date.
 - The **hours budget** counts approved hours from the job's "count timesheets from" date.
 
-## Imported time
+## Time from before WorkflowCraft
 
-Time brought in from WorkflowMax shows under **Timesheets → Imported time** for the person it belongs to, and in a job's Time tab and reports as source "Imported". It is not editable and does not flow into invoices or payroll. See [WorkflowMax import](../admin/workflowmax-import.md).
+Time brought in from WorkflowMax shows on the weekly timesheet of the person it belongs to, with their other time, and counts towards the day's hours and the 24-hour limit. It can't be edited or removed, isn't part of the week's review, and does not flow into invoices or payroll. A week holding only this time shows no status badge. Managers can tell it apart in a job's Time tab and in reports, where its source is "Imported". See [WorkflowMax import](../admin/workflowmax-import.md).
