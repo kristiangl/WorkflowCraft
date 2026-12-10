@@ -25,21 +25,19 @@
 </div>
 <section class="panel padded job-tasks payroll-entitlements">
     <h2>Staff leave entitlements</h2>
-    <p>Enter the annual entitlement and ordinary schedule for each staff member. Use zero days for any leave type the person does not accrue.</p>
+    <p>Enter full-time leave days per year. Everyone accrues pro rata to the ordinary hours they work, measured against a full-time day of {{ rtrim(rtrim(number_format((float) \App\Models\Organisation::option('full_time_hours_per_day'), 2), '0'), '.') }} hours, five days a week (<a class="text-link" href="{{ route('settings.edit') }}#leave">change</a>). Use zero days for any leave type the person doesn’t accrue.</p>
     @foreach($memberships as $membership)
         <details class="task-entry">
             <summary><strong>{{ $membership->user->name }}</strong></summary>
             @foreach($profiles->get($membership->user_id, collect()) as $profile)
-                <p>From {{ $profile->effective_from }} · {{ $profile->annual_leave_days }} annual days · {{ $profile->personal_leave_days }} personal days</p>
+                <p>From {{ $profile->effective_from }} · {{ $profile->annual_leave_days }} annual days · {{ $profile->personal_leave_days }} personal days (full-time)</p>
             @endforeach
             <form class="form-stack" method="post" action="{{ route('payroll.entitlement', $membership->user) }}">
                 @csrf
                 <div class="form-grid">
                     <label>Effective date <input name="effective_from" type="date" required></label>
-                    <label>Ordinary hours per year <input name="ordinary_hours_per_year" type="number" min="0.01" max="8784" step="0.01" required></label>
-                    <label>Hours per leave day <input name="hours_per_leave_day" type="number" min="0.01" max="24" step="0.01" required></label>
-                    <label>Annual leave days per year <input name="annual_leave_days" type="number" min="0" max="366" step="0.01" required></label>
-                    <label>Personal leave days per year <input name="personal_leave_days" type="number" min="0" max="366" step="0.01" required></label>
+                    <label>Annual leave days per year (full-time) <input name="annual_leave_days" type="number" min="0" max="366" step="0.01" value="20" required></label>
+                    <label>Personal leave days per year (full-time) <input name="personal_leave_days" type="number" min="0" max="366" step="0.01" value="10" required></label>
                 </div>
                 <div><button class="button primary">Save entitlement</button></div>
             </form>

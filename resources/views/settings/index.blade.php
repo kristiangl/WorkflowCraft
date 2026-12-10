@@ -112,6 +112,12 @@
         <p class="muted">Leave this off to require a second person to review. Turn it on for a small team where everyone reviews their own work.</p>
     </section>
 
+    <section class="panel padded form-panel" id="leave">
+        <h2>Leave</h2>
+        <label>Full-time hours per day <input name="full_time_hours_per_day" type="number" min="1" max="24" step="0.01" value="{{ $v('full_time_hours_per_day') }}" required>
+            <small>A full-time day, Monday to Friday. Leave entitlements are set as full-time days, and everyone accrues pro rata to the ordinary hours they work.</small></label>
+    </section>
+
     <section class="panel padded form-panel">
         <h2>Lock dates</h2>
         <div class="form-grid">

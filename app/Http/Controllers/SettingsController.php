@@ -57,6 +57,7 @@ class SettingsController extends Controller
             'time_format' => 'required|in:decimal,clock',
             'future_time' => 'sometimes|boolean',
             'self_review' => 'sometimes|boolean',
+            'full_time_hours_per_day' => 'sometimes|numeric|decimal:0,2|between:1,24',
             'timesheet_period' => 'sometimes|in:weekly,fortnightly',
             'timesheet_anchor' => 'nullable|required_if:timesheet_period,fortnightly|date_format:Y-m-d',
             'wip_lock_date' => 'nullable|date_format:Y-m-d',
@@ -114,6 +115,9 @@ class SettingsController extends Controller
             if (array_key_exists($key, $settings)) {
                 $settings[$key] = (bool) $settings[$key];
             }
+        }
+        if (array_key_exists('full_time_hours_per_day', $settings)) {
+            $settings['full_time_hours_per_day'] = (float) $settings['full_time_hours_per_day'];
         }
         if (array_key_exists('wallboard_enabled', $settings)) {
             $settings['wallboard_enabled'] = (bool) $settings['wallboard_enabled'];

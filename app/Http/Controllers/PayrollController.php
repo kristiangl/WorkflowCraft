@@ -82,12 +82,15 @@ class PayrollController extends Controller
         $data = $request->validate([
             'effective_from' => ['required', 'date_format:Y-m-d', Rule::unique('leave_entitlements')
                 ->where('organisation_id', Organisation::currentId())->where('user_id', $user->id)],
-            'ordinary_hours_per_year' => 'required|numeric|decimal:0,2|between:0.01,8784',
-            'hours_per_leave_day' => 'required|numeric|decimal:0,2|between:0.01,24',
             'annual_leave_days' => 'required|numeric|decimal:0,2|between:0,366',
             'personal_leave_days' => 'required|numeric|decimal:0,2|between:0,366',
         ]);
-        LeaveEntitlement::create($data + ['user_id' => $user->id]);
+        // Entitlements are full-time days. Measured against a full-time year (five days a week, 52 weeks), each hour
+        // someone works earns its share, so part-timers accrue in proportion to their hours without their own figures.
+        $day = (float) Organisation::option('full_time_hours_per_day') ?: 7.6;
+        LeaveEntitlement::create($data + [
+            'user_id' => $user->id, 'hours_per_leave_day' => round($day, 2), 'ordinary_hours_per_year' => round($day * 260, 2),
+        ]);
 
         return redirect()->route('payroll.index')->with('notice', 'Entitlement saved for the effective date.');
     }

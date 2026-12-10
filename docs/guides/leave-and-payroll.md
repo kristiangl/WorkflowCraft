@@ -29,23 +29,25 @@ The Leave page also shows each person's balances, from the leave ledger, and the
 
 ## Setting entitlements
 
-Administrators open **Finance → Payroll** and set an entitlement per staff member:
+First set the length of a full-time day under **Settings → General → Leave** (for example 7.6 or 7.5 hours). WorkflowCraft treats full-time as that day, Monday to Friday, 52 weeks a year.
+
+Then administrators open **Finance → Payroll** and set an entitlement per staff member:
 
 | Field | Meaning |
 | --- | --- |
 | Effective from | The date the entitlement starts. Only one per person per date. A new row supersedes the earlier one from that date on, so history is preserved. |
-| Ordinary hours per year | The person's annual ordinary-hours schedule. |
-| Hours per leave day | Converts days to hours (for example 7.6). |
-| Annual leave days | Days per year for a full year of qualifying service. |
-| Personal leave days | Days per year for a full year of qualifying service. |
+| Annual leave days | Full-time days per year, for example 20. |
+| Personal leave days | Full-time days per year, for example 10. |
 
-Accrual is **pro-rata against the person's own schedule**. For each day on which they have qualifying hours:
+Enter the full-time figures for everyone, including part-timers. Accrual is **pro rata to the hours each person works**:
 
 ```
-accrued hours = qualifying hours × (leave days × hours per leave day) ÷ ordinary hours per year
+accrued hours = qualifying hours × (leave days × full-time hours per day) ÷ (full-time hours per day × 260)
 ```
 
-For example, someone entitled to 15 days a year on their schedule accrues 7.5 days after half a year of qualifying service on that schedule.
+So a full-timer on 20 days accrues 20 days over a year, and someone working three days a week accrues 12 days' worth of hours (four of their weeks) without needing their own figures.
+
+Each entitlement keeps the full-time day it was saved with. Changing the setting applies to entitlements saved afterwards.
 
 **Qualifying hours** are approved timesheet entries flagged *ordinary*, plus approved paid leave. Overtime and entries a reviewer unflagged do not accrue. Unpaid leave does not accrue.
 

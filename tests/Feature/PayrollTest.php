@@ -41,14 +41,15 @@ class PayrollTest extends TestCase
         $this->post(route('timesheets.decide', $sheet), ['decision' => 'approved'])->assertRedirect();
         $this->post(route('leave.review', $leave), ['decision' => 'approved'])->assertRedirect();
         $this->post(route('payroll.lock', $period))->assertSessionHasErrors('period');
-        $this->post(route('payroll.entitlement', $staff), ['effective_from' => '2026-01-01', 'ordinary_hours_per_year' => 1200,
-            'hours_per_leave_day' => 8, 'annual_leave_days' => 15, 'personal_leave_days' => 10])->assertRedirect();
-        $this->get(route('payroll.index'))->assertOk()->assertSee('15 annual days');
+        // Entitlements are full-time days; 12 qualifying hours earn 12 × 26 ÷ 260 = 1.2 hours of a 26-day entitlement.
+        $this->post(route('payroll.entitlement', $staff), ['effective_from' => '2026-01-01', 'annual_leave_days' => 26, 'personal_leave_days' => 13])->assertRedirect();
+        $this->assertEquals([7.6, 1976], [(float) \App\Models\LeaveEntitlement::sole()->hours_per_leave_day, (float) \App\Models\LeaveEntitlement::sole()->ordinary_hours_per_year]);
+        $this->get(route('payroll.index'))->assertOk()->assertSee('26 annual days')->assertSee('full-time day of 7.6 hours');
         $this->post(route('payroll.lock', $period))->assertRedirect();
         $this->assertNotNull($period->fresh()->locked_at);
         $this->assertSame(825.0, (float) $period->lines()->sole()->gross_amount);
         $this->assertSame(1.2, (float) LeaveLedgerEntry::where('leave_type', 'annual')->where('kind', 'accrual')->sole()->hours);
-        $this->assertSame(0.8, (float) LeaveLedgerEntry::where('leave_type', 'personal')->where('kind', 'accrual')->sole()->hours);
+        $this->assertSame(0.6, (float) LeaveLedgerEntry::where('leave_type', 'personal')->where('kind', 'accrual')->sole()->hours);
         $this->assertSame(-4.0, (float) LeaveLedgerEntry::where('kind', 'usage')->sole()->hours);
         $this->post(route('payroll.lock', $period))->assertConflict();
         $this->assertDatabaseCount('leave_ledger_entries', 3);
