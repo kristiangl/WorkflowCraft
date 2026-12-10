@@ -106,6 +106,13 @@
     </section>
 
     <section class="panel padded form-panel">
+        <h2>Reviews</h2>
+        <input type="hidden" name="self_review" value="0">
+        <label class="check"><input type="checkbox" name="self_review" value="1" @checked($v('self_review'))> Let managers and administrators approve their own timesheets and expenses, and administrators their own leave</label>
+        <p class="muted">Leave this off to require a second person to review. Turn it on for a small team where everyone reviews their own work.</p>
+    </section>
+
+    <section class="panel padded form-panel">
         <h2>Lock dates</h2>
         <div class="form-grid">
             <label>WIP lock date <input name="wip_lock_date" type="date" value="{{ $v('wip_lock_date') }}"><small>Nobody can add, change or remove time entries or costs dated on or before this date.</small></label>

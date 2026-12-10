@@ -46,6 +46,11 @@ class User extends Authenticatable implements PasskeyUser
      */
     public function maySelfReview(array $roles = ['admin', 'manager']): bool
     {
+        // Small teams can turn the four-eyes rule off (Settings → General → Reviews).
+        if (Organisation::option('self_review')) {
+            return true;
+        }
+
         return ! OrganisationMembership::active()->where('organisation_id', Organisation::currentId())
             ->whereIn('role', $roles)->where('user_id', '!=', $this->id)->exists();
     }

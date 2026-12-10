@@ -29,7 +29,7 @@
 | "This date belongs to a locked payroll period" | A locked payroll period covers it. Time and leave in locked periods cannot change. |
 | "Choose an open assignment on an active or on-hold job" | The task is complete, or the job is not Active or On hold. |
 | "Total time for one day cannot exceed 24 hours" | Entries on that day, including other jobs, add to more than 24 hours. |
-| "Another manager or administrator needs to review your own timesheet" | A reviewer cannot approve their own week while another reviewer exists. |
+| "Another manager or administrator needs to review your own timesheet" | A reviewer cannot approve their own week while another reviewer exists. An administrator can allow it under **Settings → General → Reviews**. |
 | "Void the invoice that bills this week before reopening it" | An invoice has billed entries in that week. Void it first. |
 | "This week has already been reviewed" | Someone else approved or returned it first. Refresh. |
 

@@ -127,6 +127,12 @@
             @include('timesheets.entry-form', ['entry' => null])
             @if($assignments->isEmpty())<p class="muted">An open job task is needed before you can add time. Leave can be requested now.</p>@endif
         </section>
+    @elseif(! $review && $sheet?->status === 'submitted' && auth()->user()->canManageJobs() && auth()->user()->maySelfReview())
+        <section class="panel padded">
+            <h2>Review</h2>
+            <p>This {{ $period->noun() }} is waiting for review, and you can approve it yourself.</p>
+            <div><a class="button primary" href="{{ route('timesheets.review', $sheet) }}">Review and approve →</a></div>
+        </section>
     @elseif($review && ! ($canDecide ?? false))
         <section class="panel padded">
             <h2>Review decision</h2>

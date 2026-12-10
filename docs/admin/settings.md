@@ -52,6 +52,12 @@ Choose the standard layout, the layout designed in the app, or the uploaded Word
 | Fortnights start on | Any Monday that begins a fortnight, such as the start of a pay period. Required for fortnightly timesheets. |
 | Allow time entries on future dates | On by default. Staff can date time later in the week shown, for planning or adding calendar events ahead. Turn it off to limit time to today and earlier. Leave can always be booked ahead. |
 
+## Reviews
+
+| Setting | Notes |
+| --- | --- |
+| Let managers and administrators approve their own work | Off by default, so a second person reviews. When on, managers and administrators approve their own timesheets and expenses, and administrators their own leave. |
+
 ## Lock dates
 
 | Lock | Blocks |

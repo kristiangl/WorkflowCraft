@@ -56,6 +56,7 @@ class SettingsController extends Controller
             'time_rounding' => 'required|in:0,5,6,10,15,20,30',
             'time_format' => 'required|in:decimal,clock',
             'future_time' => 'sometimes|boolean',
+            'self_review' => 'sometimes|boolean',
             'timesheet_period' => 'sometimes|in:weekly,fortnightly',
             'timesheet_anchor' => 'nullable|required_if:timesheet_period,fortnightly|date_format:Y-m-d',
             'wip_lock_date' => 'nullable|date_format:Y-m-d',
@@ -109,8 +110,10 @@ class SettingsController extends Controller
         }
         $settings['job_auto'] = (bool) $settings['job_auto'];
         $settings['require_two_factor'] = (bool) $settings['require_two_factor'];
-        if (array_key_exists('future_time', $settings)) {
-            $settings['future_time'] = (bool) $settings['future_time'];
+        foreach (['future_time', 'self_review'] as $key) {
+            if (array_key_exists($key, $settings)) {
+                $settings[$key] = (bool) $settings[$key];
+            }
         }
         if (array_key_exists('wallboard_enabled', $settings)) {
             $settings['wallboard_enabled'] = (bool) $settings['wallboard_enabled'];

@@ -43,6 +43,25 @@ class ReviewSafeguardsTest extends TestCase
         $this->assertSame('approved', $expense->fresh()->status);
     }
 
+    public function test_the_organisation_can_let_reviewers_approve_their_own_work(): void
+    {
+        $manager = User::factory()->create(['role' => 'manager']);
+        $admin = User::factory()->create(['role' => 'admin']);
+        [$job, $sheet] = $this->submittedWeek($admin);
+        $expense = JobExpense::create(['work_job_id' => $job->id, 'user_id' => $admin->id, 'expense_date' => '2026-01-05',
+            'description' => 'Fuel', 'cost_amount' => 10, 'billable_amount' => 0, 'is_billable' => false]);
+        $leave = LeaveRequest::create(['user_id' => $admin->id, 'leave_date' => '2026-01-06', 'leave_type' => 'annual', 'hours' => 7.6]);
+        $this->actingAs($admin)->get(route('timesheets.index', ['week' => '2026-01-05']))->assertDontSee('Review and approve');
+
+        Organisation::whereKey(1)->update(['settings' => ['self_review' => true]]);
+        $this->get(route('timesheets.index', ['week' => '2026-01-05']))->assertSee('Review and approve');
+        $this->get(route('timesheets.review', $sheet))->assertOk()->assertSee('Approve week')->assertDontSee('Another manager or administrator');
+        $this->post(route('timesheets.decide', $sheet), ['decision' => 'approved'])->assertRedirect();
+        $this->post(route('jobs.expenses.review', [$job, $expense]), ['decision' => 'approved'])->assertRedirect();
+        $this->post(route('leave.review', $leave), ['decision' => 'approved'])->assertRedirect();
+        $this->assertSame(['approved', 'approved', 'approved'], [$sheet->fresh()->status, $expense->fresh()->status, $leave->fresh()->status]);
+    }
+
     public function test_a_sole_reviewer_can_still_approve_their_own_week(): void
     {
         $admin = User::factory()->create(['role' => 'admin']);

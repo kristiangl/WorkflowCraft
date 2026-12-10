@@ -65,7 +65,7 @@ On an approved week a reviewer can use **Reopen week** to return it to the owner
 
 ### Reviewing your own time
 
-A reviewer cannot approve their own week while another administrator or manager exists. If you are the only reviewer, you can approve your own.
+A reviewer cannot approve their own week while another administrator or manager exists. If you are the only reviewer, you can approve your own. An administrator can let everyone who reviews approve their own work under **Settings → General → Reviews**. Once you've submitted, your timesheet then shows **Review and approve →**.
 
 ## What approval unlocks
 

@@ -18,7 +18,7 @@ Permissions are checked on the server for every request, not only hidden in the 
 | Timesheets | Log, edit and submit own time | ✓ | ✓ | ✓ |
 | | See own imported time on their timesheet | ✓ | ✓ | ✓ |
 | | Review queue: approve, return, reopen, set multipliers | | ✓ | ✓ |
-| | Approve own week | only if no other reviewer | only if no other reviewer | only if no other reviewer |
+| | Approve own week | only if no other reviewer, or self-review is on | only if no other reviewer, or self-review is on | only if no other reviewer, or self-review is on |
 | Expenses | Submit an expense on any job | ✓ | ✓ | ✓ |
 | | See expenses on a job | own only | all | all |
 | | Download a receipt | own only | all | all |
@@ -48,7 +48,7 @@ Reviewing your own submission is blocked while someone else could do it:
 | Expense | Another administrator or manager exists |
 | Leave request | Another administrator exists (only administrators review leave) |
 
-In a one-person team the owner can approve their own work so nothing gets stuck.
+In a one-person team the owner can approve their own work so nothing gets stuck. A small team that doesn't want to review each other's work can turn the rule off under **Settings → General → Reviews**: then managers and administrators approve their own timesheets and expenses, and administrators their own leave.
 
 ## Administrators cannot lock themselves out
 

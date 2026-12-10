@@ -18,7 +18,7 @@ Anyone in the organisation can submit an expense on a job.
 
 ## Review
 
-Managers and administrators approve an expense or return it with a note. A reviewer cannot review their own expense while another reviewer exists.
+Managers and administrators approve an expense or return it with a note. A reviewer cannot review their own expense while another reviewer exists, unless self-review is turned on under **Settings → General → Reviews**.
 
 | Status | Meaning |
 | --- | --- |
