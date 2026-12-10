@@ -142,7 +142,11 @@ Route::middleware(['auth', SelectOrganisation::class, \App\Http\Middleware\Requi
         Route::post('/{period}/lock', 'lock')->name('lock');
         Route::post('/staff/{user}/entitlement', 'entitlement')->name('entitlement');
         Route::post('/staff/{user}/adjust', 'adjust')->name('adjust');
+        Route::put('/staff/{user}/pay-details', 'payDetails')->name('pay-details');
     });
+    Route::get('/payslips', [PayrollController::class, 'payslips'])->name('payslips.index');
+    Route::get('/payslips/{line}', [PayrollController::class, 'payslip'])->name('payslips.show');
+    Route::get('/payslips/{line}/pdf', [PayrollController::class, 'payslipPdf'])->name('payslips.pdf');
 
     Route::prefix('updates')->name('updates.')->controller(UpdateController::class)->middleware('password.confirm')->group(function () {
         Route::get('/', 'index')->name('index');

@@ -6,109 +6,231 @@ use App\Models\LeaveEntitlement;
 use App\Models\LeaveLedgerEntry;
 use App\Models\LeaveRequest;
 use App\Models\Organisation;
+use App\Models\OrganisationMembership;
 use App\Models\PayrollPeriod;
 use App\Models\TimesheetEntry;
 use App\Models\User;
+use App\Services\Payroll\PaygWithholding;
 use Brick\Math\BigDecimal;
 use Brick\Math\RoundingMode;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
+/**
+ * Pay runs. A run pays every approved time entry and approved leave request that no run has paid yet, dated up to the
+ * end of its period, so time approved late or added afterwards is paid as back pay in the next run rather than lost.
+ * Time before the first pay period (or the WorkflowMax switch-over date) was paid elsewhere and is never picked up.
+ */
 class Payroll
 {
+    public const LEAVE_LABELS = ['annual' => 'Annual leave', 'personal' => 'Personal/carer’s leave'];
+
+    public function __construct(private PaygWithholding $withholding) {}
+
     public static function lockOrganisation(): void
     {
         Organisation::whereKey(Organisation::currentId())->lockForUpdate()->firstOrFail();
     }
 
-    public function lock(PayrollPeriod $period, User $operator): void
+    /** The first date pay runs pay for. */
+    public static function paysFrom(): string
     {
-        DB::transaction(function () use ($period, $operator) {
+        $first = (string) PayrollPeriod::min('start_date');
+        $cutover = (string) (Organisation::option('time_cutover') ?? '');
+
+        return substr(max($first, $cutover), 0, 10);
+    }
+
+    /**
+     * What locking the period would pay, person by person, without saving anything.
+     *
+     * @param  array<int|string, string|null>  $taxOverrides  user ID → tax to withhold instead of the calculated amount
+     * @return array{lines: array<int, array>, waiting: array<int, array{name: string, hours: float, leave: float}>, from: string}
+     */
+    public function draft(PayrollPeriod $period, ?string $paymentDate = null, array $taxOverrides = []): array
+    {
+        $from = self::paysFrom();
+        $end = substr((string) $period->end_date, 0, 10);
+        $start = substr((string) $period->start_date, 0, 10);
+        $paymentDate ??= substr((string) ($period->payment_date ?? $period->end_date), 0, 10);
+
+        $unpaid = TimesheetEntry::whereNull('payroll_period_id')->whereDate('entry_date', '>=', $from)->whereDate('entry_date', '<=', $end)
+            ->whereHas('week')->with('week')->get();
+        [$entries, $pendingTime] = $unpaid->partition(fn ($entry) => $entry->week->status === 'approved');
+        $leave = LeaveRequest::whereNull('payroll_period_id')->whereDate('leave_date', '>=', $from)->whereDate('leave_date', '<=', $end)
+            ->whereIn('status', ['submitted', 'approved'])->get();
+        [$approvedLeave, $pendingLeave] = $leave->partition(fn ($request) => $request->status === 'approved');
+
+        $entries = $entries->groupBy(fn ($entry) => $entry->week->user_id);
+        $approvedLeave = $approvedLeave->groupBy('user_id');
+        $ids = $entries->keys()->merge($approvedLeave->keys())->merge($pendingTime->map(fn ($entry) => $entry->week->user_id))->merge($pendingLeave->pluck('user_id'))->unique();
+        $people = User::whereKey($ids)->get()->keyBy('id');
+        $memberships = OrganisationMembership::where('organisation_id', Organisation::currentId())->whereIn('user_id', $ids)->get()->keyBy('user_id');
+        $profiles = LeaveEntitlement::whereIn('user_id', $ids)->where('effective_from', '<=', $end)->orderByDesc('effective_from')->get()->groupBy('user_id');
+        $balances = LeaveLedgerEntry::whereIn('user_id', $ids)->selectRaw('user_id, leave_type, SUM(hours) AS balance')->groupBy('user_id', 'leave_type')->get()
+            ->groupBy('user_id')->map(fn ($rows) => $rows->pluck('balance', 'leave_type'));
+        $days = (int) CarbonImmutable::parse($start)->diffInDays(CarbonImmutable::parse($end)) + 1;
+
+        $lines = [];
+        foreach ($entries->keys()->merge($approvedLeave->keys())->unique() as $id) {
+            $lines[$id] = $this->line($people[$id], $memberships->get($id), $entries->get($id, collect()), $approvedLeave->get($id, collect()),
+                $profiles->get($id, collect()), $balances->get($id, collect()), $start, $days, $paymentDate, $taxOverrides[$id] ?? null);
+        }
+        uasort($lines, fn ($a, $b) => strcasecmp($a['staff_name'], $b['staff_name']));
+
+        $waiting = [];
+        foreach ($pendingTime as $entry) {
+            $waiting[$entry->week->user_id]['hours'] = ($waiting[$entry->week->user_id]['hours'] ?? 0) + (float) $entry->hours;
+        }
+        foreach ($pendingLeave as $request) {
+            $waiting[$request->user_id]['leave'] = ($waiting[$request->user_id]['leave'] ?? 0) + (float) $request->hours;
+        }
+        foreach ($waiting as $id => $hours) {
+            $waiting[$id] = ['name' => $people[$id]->name, 'hours' => $hours['hours'] ?? 0, 'leave' => $hours['leave'] ?? 0];
+        }
+
+        return ['lines' => $lines, 'waiting' => $waiting, 'from' => $from];
+    }
+
+    /** @param array<int|string, string|null> $taxOverrides */
+    public function lock(PayrollPeriod $period, User $operator, string $paymentDate, array $taxOverrides = []): void
+    {
+        DB::transaction(function () use ($period, $operator, $paymentDate, $taxOverrides) {
             self::lockOrganisation();
             $period = PayrollPeriod::whereKey($period->id)->lockForUpdate()->firstOrFail();
             abort_if($period->locked_at, 409, 'This period is already locked.');
 
-            $dates = [$period->start_date, $period->end_date];
-            $entries = TimesheetEntry::whereBetween('entry_date', $dates)->whereHas('week')->with('week')->get();
-            $leave = LeaveRequest::whereBetween('leave_date', $dates)->whereIn('status', ['submitted', 'approved'])->get();
-            if ($entries->contains(fn ($entry) => $entry->week->status !== 'approved') || $leave->contains('status', 'submitted')) {
-                throw ValidationException::withMessages(['period' => 'Resolve all pending time and leave before locking this period.']);
+            $draft = $this->draft($period, $paymentDate, $taxOverrides);
+            foreach ($draft['lines'] as $line) {
+                if ($line['problem']) {
+                    throw ValidationException::withMessages(['period' => $line['problem']]);
+                }
+                if ($line['tax_amount'] === null) {
+                    throw ValidationException::withMessages(['tax.'.$line['user_id'] => 'Enter the tax to withhold for '.$line['staff_name'].'. '.$line['tax_basis'].'.']);
+                }
             }
 
-            $entries = $entries->groupBy(fn ($entry) => $entry->week->user_id);
-            $leave = $leave->groupBy('user_id');
-            $ids = $entries->keys()->merge($leave->keys())->unique();
-            $people = User::whereKey($ids)->get()->keyBy('id');
-            $profiles = LeaveEntitlement::whereIn('user_id', $ids)->where('effective_from', '<=', $period->end_date)
-                ->orderByDesc('effective_from')->get()->groupBy('user_id');
+            foreach ($draft['lines'] as $line) {
+                $paid = TimesheetEntry::whereIn('id', $line['entry_ids'])->whereNull('payroll_period_id')->update(['payroll_period_id' => $period->id]);
+                $paidLeave = LeaveRequest::whereIn('id', $line['leave_ids'])->whereNull('payroll_period_id')->update(['payroll_period_id' => $period->id]);
+                abort_if($paid !== count($line['entry_ids']) || $paidLeave !== count($line['leave_ids']), 409, 'Some of this time was paid by another pay run. Refresh and try again.');
 
-            foreach ($ids as $id) {
-                $this->postStaff($period, $people[$id], $entries->get($id, collect()), $leave->get($id, collect()), $profiles->get($id, collect()));
+                $user = User::findOrFail($line['user_id']);
+                foreach (self::LEAVE_LABELS as $type => $label) {
+                    $this->postLedger($period, $user, $type, 'accrual', BigDecimal::of($line['accrued'][$type]), 'Pro-rata accrual for qualifying hours');
+                    $this->postLedger($period, $user, $type, 'usage', BigDecimal::of($line['used'][$type])->negated(), 'Approved paid leave taken');
+                }
+                $period->lines()->create(array_intersect_key($line, array_flip((new \App\Models\PayrollLine)->getFillable())));
             }
 
-            $period->update(['locked_at' => now(), 'locked_by' => $operator->id]);
+            $period->update(['locked_at' => now(), 'locked_by' => $operator->id, 'payment_date' => $paymentDate]);
         }, 3);
     }
 
-    private function postStaff(PayrollPeriod $period, User $user, Collection $entries, Collection $leave, Collection $profiles): void
+    private function line(User $user, ?OrganisationMembership $membership, Collection $entries, Collection $leave, Collection $profiles, Collection $balances,
+        string $start, int $days, string $paymentDate, ?string $taxOverride): array
     {
         $zero = BigDecimal::zero();
-        $worked = $ordinary = $paid = $gross = $zero;
-        $eligible = $dailyHours = [];
+        $worked = $ordinary = $paidHours = $gross = $ote = $zero;
+        $eligible = $dailyHours = $groups = [];
         $accrued = $used = ['annual' => $zero, 'personal' => $zero];
+        $add = function (string $key, string $label, BigDecimal $hours, string $rate, BigDecimal $amount, bool $isOte) use (&$groups) {
+            $groups[$key] ??= ['label' => $label, 'hours' => BigDecimal::zero(), 'rate' => $rate, 'amount' => BigDecimal::zero(), 'ote' => $isOte];
+            $groups[$key]['hours'] = $groups[$key]['hours']->plus($hours);
+            $groups[$key]['amount'] = $groups[$key]['amount']->plus($amount);
+        };
 
-        foreach ($entries as $entry) {
+        foreach ($entries->sortBy('entry_date') as $entry) {
             $date = $entry->entry_date->toDateString();
-            $worked = $worked->plus($entry->hours);
-            $gross = $gross->plus($entry->labourCost());
-            $dailyHours[$date] = ($dailyHours[$date] ?? $zero)->plus($entry->hours);
+            $hours = BigDecimal::of($entry->hours);
+            $amount = BigDecimal::of($entry->labourCost());
+            $rate = (string) BigDecimal::of($entry->pay_rate)->multipliedBy($entry->multiplier)->toScale(2, RoundingMode::HalfUp);
+            $worked = $worked->plus($hours);
+            $gross = $gross->plus($amount);
+            $dailyHours[$date] = ($dailyHours[$date] ?? $zero)->plus($hours);
+            $label = ($entry->is_ordinary ? 'Ordinary hours' : 'Overtime').((float) $entry->multiplier !== 1.0 ? ' ×'.rtrim(rtrim((string) $entry->multiplier, '0'), '.') : '');
+            $back = $date < $start;
+            $add(($entry->is_ordinary ? 'o' : 'x').'|'.$rate.'|'.(int) $back, $label.($back ? ' (back pay)' : ''), $hours, $rate, $amount, (bool) $entry->is_ordinary);
             if ($entry->is_ordinary) {
-                $ordinary = $ordinary->plus($entry->hours);
-                $eligible[$date] = ($eligible[$date] ?? $zero)->plus($entry->hours);
+                $ordinary = $ordinary->plus($hours);
+                $ote = $ote->plus($amount);
+                $eligible[$date] = ($eligible[$date] ?? $zero)->plus($hours);
             }
         }
 
-        foreach ($leave as $request) {
-            $date = $request->leave_date;
-            $dailyHours[$date] = ($dailyHours[$date] ?? $zero)->plus($request->hours);
+        foreach ($leave->sortBy('leave_date') as $request) {
+            $date = substr((string) $request->leave_date, 0, 10);
+            $hours = BigDecimal::of($request->hours);
+            $dailyHours[$date] = ($dailyHours[$date] ?? $zero)->plus($hours);
             if ($request->leave_type === 'unpaid') {
                 continue;
             }
-
-            $paid = $paid->plus($request->hours);
-            $gross = $gross->plus(BigDecimal::of($request->hours)->multipliedBy($request->pay_rate)->toScale(2, RoundingMode::HalfUp));
-            $eligible[$date] = ($eligible[$date] ?? $zero)->plus($request->hours);
-            $used[$request->leave_type] = $used[$request->leave_type]->plus($request->hours);
+            $amount = $hours->multipliedBy($request->pay_rate ?? '0')->toScale(2, RoundingMode::HalfUp);
+            $paidHours = $paidHours->plus($hours);
+            $gross = $gross->plus($amount);
+            $ote = $ote->plus($amount);
+            $back = $date < $start;
+            $add('l|'.$request->leave_type.'|'.$request->pay_rate.'|'.(int) $back, (self::LEAVE_LABELS[$request->leave_type] ?? 'Leave').($back ? ' (back pay)' : ''),
+                $hours, (string) BigDecimal::of($request->pay_rate ?? '0')->toScale(2), $amount, true);
+            $eligible[$date] = ($eligible[$date] ?? $zero)->plus($hours);
+            $used[$request->leave_type] = $used[$request->leave_type]->plus($hours);
         }
 
-        foreach ($dailyHours as $hours) {
+        foreach ($dailyHours as $date => $hours) {
             if ($hours->isGreaterThan(24)) {
-                throw ValidationException::withMessages(['period' => 'A staff member has more than 24 hours of combined work and leave on a day.']);
+                throw ValidationException::withMessages(['period' => $user->name.' has more than 24 hours of combined work and leave on '.$date.'.']);
             }
         }
 
+        $problem = null;
         foreach ($eligible as $date => $hours) {
             $profile = $profiles->first(fn ($profile) => $profile->effective_from <= $date);
             if (! $profile) {
-                throw ValidationException::withMessages(['period' => 'Set a leave entitlement effective on or before '.$date.' for '.$user->name.'.']);
+                $problem = 'Set a leave entitlement effective on or before '.$date.' for '.$user->name.'.';
+                break;
             }
             foreach (array_keys($accrued) as $type) {
                 $annualHours = BigDecimal::of($profile->{$type.'_leave_days'})->multipliedBy($profile->hours_per_leave_day);
-                $accrued[$type] = $accrued[$type]->plus($hours->multipliedBy($annualHours)
-                    ->dividedBy($profile->ordinary_hours_per_year, 12, RoundingMode::HalfUp));
+                $accrued[$type] = $accrued[$type]->plus($hours->multipliedBy($annualHours)->dividedBy($profile->ordinary_hours_per_year, 12, RoundingMode::HalfUp));
             }
         }
 
-        foreach ($accrued as $type => $hours) {
-            $this->postLedger($period, $user, $type, 'accrual', $hours, 'Pro-rata accrual for qualifying hours');
-            $this->postLedger($period, $user, $type, 'usage', $used[$type]->negated(), 'Approved paid leave taken');
+        $gross = $gross->toScale(2, RoundingMode::HalfUp);
+        $tax = $this->withholding->calculate((string) $gross, $days, (bool) ($membership->tax_free_threshold ?? true), (bool) ($membership->tax_resident ?? true),
+            (string) ($membership->extra_tax_per_week ?? '0'), $paymentDate);
+        $withheld = $taxOverride !== null && $taxOverride !== '' ? (string) BigDecimal::of($taxOverride)->toScale(2, RoundingMode::HalfUp) : $tax['amount'];
+        if ($withheld !== null && BigDecimal::of($withheld)->isGreaterThan($gross)) {
+            throw ValidationException::withMessages(['tax.'.$user->id => 'Tax for '.$user->name.' can’t be more than their gross pay.']);
+        }
+        $superRate = (string) BigDecimal::of($membership?->super_rate ?? Organisation::option('super_rate') ?? '12')->toScale(2);
+        $super = $ote->multipliedBy($superRate)->dividedBy(100, 2, RoundingMode::HalfUp);
+
+        $leaveSummary = [];
+        foreach (self::LEAVE_LABELS as $type => $label) {
+            $leaveSummary[$type] = [
+                'accrued' => (string) $accrued[$type]->toScale(4, RoundingMode::HalfUp), 'taken' => (string) $used[$type]->toScale(2),
+                'balance' => (string) BigDecimal::of((string) ($balances[$type] ?? '0'))->plus($accrued[$type])->minus($used[$type])->toScale(2, RoundingMode::HalfUp),
+            ];
         }
 
-        $period->lines()->create([
-            'user_id' => $user->id, 'staff_name' => $user->name, 'worked_hours' => (string) $worked,
-            'ordinary_hours' => (string) $ordinary, 'paid_leave_hours' => (string) $paid, 'gross_amount' => (string) $gross,
-        ]);
+        return [
+            'user_id' => $user->id, 'staff_name' => $user->name, 'problem' => $problem,
+            'entry_ids' => $entries->pluck('id')->all(), 'leave_ids' => $leave->pluck('id')->all(),
+            'accrued' => array_map('strval', $accrued), 'used' => array_map('strval', $used),
+            'worked_hours' => (string) $worked, 'ordinary_hours' => (string) $ordinary, 'paid_leave_hours' => (string) $paidHours,
+            'gross_amount' => (string) $gross, 'ote_amount' => (string) $ote->toScale(2, RoundingMode::HalfUp),
+            'earnings' => array_values(array_map(fn ($group) => [
+                'label' => $group['label'], 'hours' => (string) $group['hours'], 'rate' => $group['rate'], 'amount' => (string) $group['amount']->toScale(2, RoundingMode::HalfUp), 'ote' => $group['ote'],
+            ], $groups)),
+            'tax_calculated' => $tax['amount'], 'tax_basis' => $withheld !== $tax['amount'] && $withheld !== null ? 'Entered by the payroll administrator' : $tax['basis'],
+            'tax_amount' => $withheld, 'net_amount' => $withheld === null ? null : (string) $gross->minus($withheld),
+            'super_rate' => $superRate, 'super_amount' => (string) $super,
+            'super_fund' => implode(' · ', array_filter([$membership?->super_fund_name, $membership?->super_fund_usi ? 'USI '.$membership->super_fund_usi : null,
+                $membership?->super_member_number ? 'Member '.$membership->super_member_number : null])) ?: null,
+            'leave' => $leaveSummary,
+        ];
     }
 
     private function postLedger(PayrollPeriod $period, User $user, string $type, string $kind, BigDecimal $hours, string $reason): void

@@ -29,7 +29,7 @@ The Leave page also shows each person's balances, from the leave ledger, and the
 
 ## Setting entitlements
 
-First set the length of a full-time day under **Settings → General → Leave** (for example 7.6 or 7.5 hours). WorkflowCraft treats full-time as that day, Monday to Friday, 52 weeks a year.
+First set the length of a full-time day under **Settings → General → Payroll and leave** (for example 7.6 or 7.5 hours). WorkflowCraft treats full-time as that day, Monday to Friday, 52 weeks a year.
 
 Then administrators open **Finance → Payroll** and set an entitlement per staff member:
 
@@ -51,23 +51,50 @@ Each entitlement keeps the full-time day it was saved with. Changing the setting
 
 **Qualifying hours** are approved timesheet entries flagged *ordinary*, plus approved paid leave. Overtime and entries a reviewer unflagged do not accrue. Unpaid leave does not accrue.
 
-## Payroll periods
+## Pay details
 
-Administrators create and lock periods under **Finance → Payroll**.
+Each staff member's tax and super details are set under **Finance → Payroll → Tax and super**:
 
-1. **Create** a period with a start and end date. The end date cannot be in the future and periods cannot overlap.
-2. **Lock and post payroll**. Locking is refused while any time in the period is not approved, any leave in it is still submitted, or any staff member has qualifying hours without a leave entitlement effective on or before that date.
-3. Locking, in one transaction:
-   - Posts a **pro-rata accrual** ledger entry per leave type and a **usage** entry for approved paid leave.
-   - Writes a line per person: worked hours, ordinary hours, paid-leave hours and **gross amount**.
-   - Records who locked it and when.
-4. **Export** the summary as CSV, PDF or Word. Exports are only available once a period is locked.
+| Field | Meaning |
+| --- | --- |
+| Australian resident for tax | Untick for foreign residents. Their tax isn't calculated, so you enter it on each pay run. |
+| Claims the tax-free threshold | From their TFN declaration. Usually ticked for their main job only. |
+| Extra tax per week | Added to the calculated tax each pay. Use it for HELP/STSL debts or an upward variation request. |
+| Super rate | Leave blank to use the organisation rate (Settings → General → Payroll and leave, 12% by default). |
+| Super fund, USI, member number | Printed on payslips and in the summary. |
 
-Gross amount is labour cost for worked time (hours × pay rate × pay multiplier) plus paid leave at the rate captured on approval. Combined work and leave on one day cannot exceed 24 hours.
+## Pay runs
 
-### What locking protects
+Administrators create and finalise pay runs under **Finance → Payroll**.
 
-Once a period is locked, time and leave dated inside it cannot be added, edited, deleted, approved or reopened. This keeps payroll history stable. It also means **Reset imported data** is unavailable for an organisation with a locked period (see [WorkflowMax import](../admin/workflowmax-import.md#starting-again)).
+1. **Create** a period with a start date, end date and payment date. The form suggests the period after the last one. The end date can be up to a month ahead, so you can pay early. Periods cannot overlap.
+2. **Open** it to see the preview: each person's earnings, gross, the tax to withhold, super and leave accrued. Anything still waiting for approval is listed at the top and left out.
+3. **Check the tax.** It is calculated from the ATO's Schedule 1 withholding formulas (2026–27 coefficients) for the pay's length, and can be changed before finalising. If the tax can't be calculated (a foreign resident, or a payment date with no coefficients loaded) you must enter it.
+4. **Finalise.** In one transaction this posts leave accrual and usage, writes a payslip line per person and marks every included entry and leave day as paid.
+5. **Export** the summary as CSV, PDF or Word, and open each payslip.
+
+### What a pay run includes
+
+A pay run pays all approved time and leave dated up to its end date that no earlier run has paid, from the first period's start (or the switch-over date, if later). So:
+
+- Time approved late, or added for a date in an earlier period, is paid in the next run and shown as **back pay** on the payslip.
+- There's no need for overlapping periods to catch up missed time.
+
+Gross pay is worked time (hours × pay rate × multiplier) plus paid leave at the rate captured on approval. Combined work and leave on one day cannot exceed 24 hours. Net pay is gross less tax. Super is the super rate × ordinary time earnings (ordinary hours and paid leave, not overtime).
+
+### The summary
+
+The summary export has one row per person with ordinary, overtime and leave hours, gross, PAYG tax withheld, net, ordinary time earnings, super rate and amount, super fund, and annual and personal leave accrued, taken and balance. The header shows the organisation, ABN and payment date.
+
+### Payslips
+
+Staff see their own payslips under **Timesheets → Payslips**; administrators see everyone's. Each shows the employer's name, ABN and address, the pay period and payment date, base hourly rate, earnings lines, gross, tax, net, super (rate, earnings it was paid on and fund), leave accrued, taken and balance, and year-to-date totals for the financial year of the payment date. Payslips can be downloaded as PDF to send to staff.
+
+### What finalising protects
+
+Paid time and leave can't be edited or deleted. An approved timesheet with paid entries can still be reopened to add missed time; the paid entries stay locked and the new ones are paid in the next run. **Reset imported data** is unavailable for an organisation with a finalised pay run (see [WorkflowMax import](../admin/workflowmax-import.md#starting-again)).
+
+WorkflowCraft does not lodge Single Touch Payroll reports or pay super funds. Use the summary to enter the run in your STP-enabled payroll or accounting software.
 
 ## Adjusting a leave balance
 
@@ -75,4 +102,4 @@ On the Payroll page an administrator can post a manual **adjustment** to a perso
 
 ## Payroll and invoices are independent
 
-A timesheet week can be invoiced and in a payroll period at once. To change an approved week, void the invoice that bills it and make sure its dates are not in a locked period, then reopen it.
+A timesheet week can be invoiced and in a payroll period at once. To change an approved week, void the invoice that bills it, then reopen it. Entries already paid stay locked.

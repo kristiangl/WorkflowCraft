@@ -420,3 +420,35 @@ dd { margin: 6px 0 0; font-weight: 720; font-size: 14px; }
 
 .steps { margin: 0 0 4px; padding-left: 20px; display: grid; gap: 10px; font-size: 14px; line-height: 1.5; }
 .steps input[readonly] { margin-top: 6px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; background: var(--canvas); }
+
+/* Payslips */
+.payslip { max-width: 760px; }
+.payslip h3 { margin: 22px 0 8px; font-size: 1rem; }
+.payslip-head { display: flex; justify-content: space-between; gap: 16px; border-bottom: 2px solid currentColor; padding-bottom: 12px; margin-bottom: 12px; }
+.payslip-head h2 { margin: 0; }
+.payslip-head p { margin: 2px 0; }
+.payslip-title { text-align: right; font-size: 1.15rem; }
+.payslip table { width: 100%; border-collapse: collapse; }
+.payslip-facts th { text-align: left; font-weight: 500; opacity: .7; padding: 4px 8px 4px 0; white-space: nowrap; }
+.payslip-facts td { padding: 4px 16px 4px 0; }
+.payslip-table th, .payslip-table td { padding: 6px 8px; border-bottom: 1px solid rgba(127, 127, 127, .25); text-align: left; }
+.payslip-table .num { text-align: right; white-space: nowrap; }
+.payslip-net th, .payslip-net td { font-weight: 700; font-size: 1.05rem; border-top: 2px solid currentColor; }
+.payslip-note { margin-top: 16px; font-size: .85rem; opacity: .75; }
+.payslip th, .payslip td { background: none; min-width: 0; }
+.payslip-table thead th { background: rgba(127, 127, 127, .08); }
+@media (max-width: 640px) {
+    .payslip-facts tr { display: grid; grid-template-columns: auto 1fr; }
+    .payslip { font-size: .85rem; }
+    .payslip-table th, .payslip-table td { padding: 5px 4px; }
+    .payslip-table thead th { white-space: normal; }
+    .payslip-head { flex-direction: column; gap: 4px; }
+    .payslip-title { text-align: left; }
+}
+.pay-run-form { display: grid; gap: 20px; }
+.pay-run-form .form-panel { max-width: none; }
+.pay-run-form .form-panel label { display: grid; gap: 6px; max-width: 420px; }
+.tax-input { width: 120px; }
+.pay-run-form td small { display: block; margin-top: 4px; }
+.pay-run-form td { white-space: nowrap; }
+.pay-run-form td:first-child, .pay-run-form td:nth-child(4) { white-space: normal; }

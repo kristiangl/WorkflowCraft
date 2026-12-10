@@ -9,6 +9,7 @@ p { margin:3pt 0; }
 table { margin-top:14pt; border-collapse:collapse; width:100%; }
 th,td { padding:6pt; text-align:left; vertical-align:top; border-bottom:1px solid #dee7eb; }
 th { background:#{{ $colour }}; color:white; }
+@if($wide ?? false) table { font-size:7.5pt; } th,td { padding:4pt 3pt; } @endif
 tr { page-break-inside:avoid; }
 thead { display:table-header-group; }
 </style>

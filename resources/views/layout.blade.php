@@ -32,12 +32,13 @@
                 {!! $item('dashboard', 'Overview', '▦') !!}
                 {!! $item('jobs.index', 'Jobs', '▤', 'jobs.*') !!}
                 @if($manager){!! $item('clients.index', 'Clients', '◎', 'clients.*') !!}@endif
-                <details class="nav-group" @if(request()->routeIs('timesheets.*', 'leave.*')) open @endif>
+                <details class="nav-group" @if(request()->routeIs('timesheets.*', 'leave.*', 'payslips.*')) open @endif>
                     <summary><span aria-hidden="true">◷</span> Timesheets</summary>
                     <div class="nav-group-items">
                     {!! $item('timesheets.index', 'My timesheet', '·') !!}
                     @if($manager){!! $item('timesheets.queue', 'Review queue', '·', ['timesheets.queue', 'timesheets.review']) !!}@endif
                     {!! $item('leave.index', 'Leave', '·', 'leave.*') !!}
+                    {!! $item('payslips.index', 'Payslips', '·', 'payslips.*') !!}
                     </div>
                 </details>
                 @if($manager)

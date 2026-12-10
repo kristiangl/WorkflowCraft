@@ -26,17 +26,20 @@ class TableExport
             $title = strtr($template->title ?? $title, $tags);
         }
 
+        $wide = count($headings) > 10;
+
         if ($format === 'pdf') {
-            return Pdf::loadView('exports.table', compact('title', 'headings', 'rows', 'details', 'colour', 'footer'))
-                ->setOption(['isRemoteEnabled' => false])->download($filename.'.pdf')->header('Cache-Control', 'no-store, private');
+            return Pdf::loadView('exports.table', compact('title', 'headings', 'rows', 'details', 'colour', 'footer', 'wide'))
+                ->setPaper('a4', $wide ? 'landscape' : 'portrait')->setOption(['isRemoteEnabled' => false])->download($filename.'.pdf')->header('Cache-Control', 'no-store, private');
         }
 
         if ($format === 'docx') {
-            return response()->streamDownload(function () use ($title, $headings, $rows, $details, $colour, $footer) {
+            return response()->streamDownload(function () use ($title, $headings, $rows, $details, $colour, $footer, $wide) {
                 Settings::setOutputEscapingEnabled(true);
                 $document = new PhpWord;
                 $document->addTitleStyle(1, ['color' => $colour, 'bold' => true, 'size' => 20]);
-                $section = $document->addSection();
+                $section = $document->addSection($wide ? ['orientation' => 'landscape'] : []);
+                $cellText = $wide ? ['size' => 8] : [];
                 $section->addTitle($title, 1);
                 foreach ($details as $detail) {
                     $section->addText($detail);
@@ -44,12 +47,12 @@ class TableExport
                 $table = $section->addTable(['borderSize' => 4, 'borderColor' => 'DEE7EB', 'cellMargin' => 65]);
                 $table->addRow(null, ['tblHeader' => true]);
                 foreach ($headings as $heading) {
-                    $table->addCell(null, ['bgColor' => $colour])->addText($heading, ['bold' => true, 'color' => 'FFFFFF']);
+                    $table->addCell(null, ['bgColor' => $colour])->addText($heading, ['bold' => true, 'color' => 'FFFFFF'] + $cellText);
                 }
                 foreach ($rows as $row) {
                     $table->addRow();
                     foreach ($row as $value) {
-                        $table->addCell()->addText((string) $value);
+                        $table->addCell()->addText((string) $value, $cellText);
                     }
                 }
                 if ($footer !== '') {

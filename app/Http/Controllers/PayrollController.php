@@ -6,12 +6,14 @@ use App\Models\LeaveEntitlement;
 use App\Models\LeaveLedgerEntry;
 use App\Models\LeaveRequest;
 use App\Models\Organisation;
+use App\Models\PayrollLine;
 use App\Models\PayrollPeriod;
 use App\Models\User;
 use App\Services\Payroll;
 use App\Services\TableExport;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
@@ -24,7 +26,15 @@ class PayrollController extends Controller
         $memberships = Organisation::current()->memberships()->accepted()->with('user')->get()->sortBy('user.name');
         $profiles = LeaveEntitlement::orderByDesc('effective_from')->get()->groupBy('user_id');
 
-        return view('payroll.index', compact('periods', 'memberships', 'profiles'));
+        // Suggest the period after the latest one, the same length as timesheets.
+        $latest = PayrollPeriod::orderByDesc('end_date')->first();
+        $next = null;
+        if ($latest) {
+            $start = \Carbon\CarbonImmutable::parse(substr((string) $latest->end_date, 0, 10))->addDay();
+            $next = ['start' => $start->toDateString(), 'end' => $start->addDays(\App\Services\Timesheets\TimesheetPeriod::fortnightly() ? 13 : 6)->toDateString()];
+        }
+
+        return view('payroll.index', compact('periods', 'memberships', 'profiles', 'next'));
     }
 
     public function create(Request $request)
@@ -32,8 +42,11 @@ class PayrollController extends Controller
         $this->admin($request);
         $dates = $request->validate([
             'start_date' => 'required|date_format:Y-m-d',
-            'end_date' => 'required|date_format:Y-m-d|after_or_equal:start_date|before_or_equal:'.now(Organisation::timezone())->toDateString(),
+            // A period can end up to a month ahead, for paying early. Time after the run is paid as back pay next run.
+            'end_date' => 'required|date_format:Y-m-d|after_or_equal:start_date|before_or_equal:'.now(Organisation::timezone())->addMonth()->toDateString(),
+            'payment_date' => 'nullable|date_format:Y-m-d',
         ]);
+        $dates['payment_date'] ??= $dates['end_date'];
 
         $period = DB::transaction(function () use ($dates) {
             Payroll::lockOrganisation();
@@ -47,32 +60,115 @@ class PayrollController extends Controller
         return redirect()->route('payroll.show', $period)->with('notice', 'Payroll period created.');
     }
 
-    public function show(Request $request, PayrollPeriod $period)
+    public function show(Request $request, PayrollPeriod $period, Payroll $payroll)
     {
         $this->admin($request);
+        $period->load(['lines' => fn ($query) => $query->orderBy('staff_name')]);
 
-        return view('payroll.show', ['period' => $period->load('lines')]);
+        return view('payroll.show', ['period' => $period, 'draft' => $period->locked_at ? null : $payroll->draft($period)]);
     }
 
     public function export(Request $request, PayrollPeriod $period, string $format, TableExport $export)
     {
         $this->admin($request);
         abort_unless($period->locked_at, 409, 'Lock payroll before exporting.');
-        $rows = $period->lines()->orderBy('staff_name')->get()->map(fn ($line) => [
-            $line->staff_name, $line->worked_hours, $line->ordinary_hours, $line->paid_leave_hours, $line->gross_amount,
+        $hours = fn ($value) => number_format((float) $value, 2, '.', '');
+        $money = fn ($value) => $value === null ? '' : number_format((float) $value, 2, '.', '');
+        $lines = $period->lines()->orderBy('staff_name')->get();
+        $rows = $lines->map(fn ($line) => [
+            $line->staff_name, $hours($line->ordinary_hours), $hours((float) $line->worked_hours - (float) $line->ordinary_hours), $hours($line->paid_leave_hours),
+            $money($line->gross_amount), $money($line->tax_amount), $money($line->net_amount ?? $line->gross_amount), $money($line->ote_amount),
+            $line->super_rate !== null ? rtrim(rtrim((string) $line->super_rate, '0'), '.').'%' : '', $money($line->super_amount), $line->super_fund ?? '',
+            $hours($line->leave['annual']['accrued'] ?? 0), $hours($line->leave['annual']['taken'] ?? 0), $hours($line->leave['annual']['balance'] ?? 0),
+            $hours($line->leave['personal']['accrued'] ?? 0), $hours($line->leave['personal']['taken'] ?? 0), $hours($line->leave['personal']['balance'] ?? 0),
         ])->all();
+        if ($lines->count() > 1) {
+            $rows[] = ['Total', $hours($lines->sum('ordinary_hours')), $hours($lines->sum('worked_hours') - $lines->sum('ordinary_hours')), $hours($lines->sum('paid_leave_hours')),
+                $money($lines->sum('gross_amount')), $money($lines->sum('tax_amount')), $money($lines->sum(fn ($line) => $line->net_amount ?? $line->gross_amount)),
+                $money($lines->sum('ote_amount')), '', $money($lines->sum('super_amount')), '', '', '', '', '', '', ''];
+        }
+        $organisation = Organisation::current();
 
-        return $export->download($format, 'payroll-'.$period->start_date, 'Payroll summary',
-            ['Staff', 'Worked hours', 'Ordinary hours', 'Paid leave', 'Gross (AUD)'], $rows,
-            [$period->start_date.' – '.$period->end_date, Organisation::current()->name ?? 'WorkflowCraft'], 'payroll');
+        return $export->download($format, 'payroll-'.substr((string) $period->start_date, 0, 10), 'Payroll summary',
+            ['Staff', 'Ordinary hours', 'Overtime hours', 'Paid leave hours', 'Gross pay', 'PAYG tax withheld', 'Net pay', 'Ordinary time earnings', 'Super rate', 'Super',
+                'Super fund', 'Annual leave accrued (h)', 'Annual leave taken (h)', 'Annual leave balance (h)', 'Personal leave accrued (h)', 'Personal leave taken (h)', 'Personal leave balance (h)'],
+            $rows, array_filter([
+                'Pay period '.$this->date($period->start_date).' – '.$this->date($period->end_date).', paid '.$period->paidOn()->format('j M Y'),
+                trim(($organisation->name ?? 'WorkflowCraft').($organisation->abn ? ' · ABN '.$organisation->abn : '')),
+                'Amounts in AUD. Gross pay is total earnings before tax; super is paid on ordinary time earnings.',
+            ]), 'payroll');
     }
 
     public function lock(Request $request, PayrollPeriod $period, Payroll $payroll)
     {
         $this->admin($request);
-        $payroll->lock($period, $request->user());
+        $data = $request->validate([
+            'payment_date' => 'required|date_format:Y-m-d',
+            'tax' => 'nullable|array',
+            'tax.*' => 'nullable|numeric|decimal:0,2|min:0|max:9999999',
+        ], ['tax.*.numeric' => 'Enter tax as an amount in dollars.']);
+        $payroll->lock($period, $request->user(), $data['payment_date'], $data['tax'] ?? []);
 
-        return redirect()->route('payroll.show', $period)->with('notice', 'Payroll locked and leave posted.');
+        return redirect()->route('payroll.show', $period)->with('notice', 'Pay run finalised. Payslips are ready and leave has been posted.');
+    }
+
+    /** Tax and super details used to work out each person's pay. */
+    public function payDetails(Request $request, User $user)
+    {
+        $this->admin($request);
+        $membership = Organisation::current()->memberships()->where('user_id', $user->id)->firstOrFail();
+        $data = $request->validate([
+            'tax_free_threshold' => 'required|boolean',
+            'tax_resident' => 'required|boolean',
+            'extra_tax_per_week' => 'required|numeric|decimal:0,2|between:0,99999',
+            'super_rate' => 'nullable|numeric|decimal:0,2|between:0,100',
+            'super_fund_name' => 'nullable|string|max:255',
+            'super_fund_usi' => 'nullable|string|max:30',
+            'super_member_number' => 'nullable|string|max:50',
+        ]);
+        $membership->forceFill($data)->save();
+
+        return redirect()->route('payroll.index')->with('notice', 'Pay details saved for '.$user->name.'.');
+    }
+
+    /** Staff see their own payslips; administrators can open anyone's. */
+    public function payslips(Request $request)
+    {
+        $lines = PayrollLine::where('user_id', $request->user()->id)->whereHas('period', fn ($query) => $query->whereNotNull('locked_at'))
+            ->with('period')->get()->sortByDesc(fn ($line) => $line->period->paidOn()->toDateString())->values();
+
+        return view('payroll.payslips', compact('lines'));
+    }
+
+    public function payslip(Request $request, PayrollLine $line)
+    {
+        return view('payroll.payslip', $this->payslipData($request, $line));
+    }
+
+    public function payslipPdf(Request $request, PayrollLine $line)
+    {
+        $data = $this->payslipData($request, $line);
+
+        return \Barryvdh\DomPDF\Facade\Pdf::loadView('payroll.payslip-pdf', $data)->setOption(['isRemoteEnabled' => false])
+            ->download('payslip-'.Str::slug($line->staff_name).'-'.$line->period->paidOn()->toDateString().'.pdf')->header('Cache-Control', 'no-store, private');
+    }
+
+    private function payslipData(Request $request, PayrollLine $line): array
+    {
+        $line->load('period');
+        // Payroll lines carry no organisation of their own, so the period's organisation scope decides who can see them.
+        abort_unless($line->period && PayrollPeriod::whereKey($line->payroll_period_id)->whereNotNull('locked_at')->exists(), 404);
+        abort_unless($line->user_id === $request->user()->id || $request->user()->organisationRole() === 'admin', 403);
+        $organisation = Organisation::current();
+
+        return ['line' => $line, 'period' => $line->period, 'organisation' => $organisation, 'ytd' => $line->yearToDate(),
+            'base' => $organisation->memberships()->where('user_id', $line->user_id)->value('base_pay_rate'),
+            'admin' => $request->user()->organisationRole() === 'admin'];
+    }
+
+    private function date(mixed $date): string
+    {
+        return \Carbon\CarbonImmutable::parse(substr((string) $date, 0, 10))->format('j M Y');
     }
 
     public function entitlement(Request $request, User $user)
@@ -140,7 +236,6 @@ class PayrollController extends Controller
 
         return DB::transaction(function () use ($user, $data) {
             Payroll::lockOrganisation();
-            PayrollPeriod::checkDate($data['entry_date'], $data['field'] ?? 'entry_date');
 
             return LeaveRequest::create(['user_id' => $user->id, 'leave_date' => $data['entry_date'], 'leave_type' => $data['leave_type'], 'hours' => $data['hours']]);
         }, 3);
@@ -164,7 +259,6 @@ class PayrollController extends Controller
         $data = $request->validate(['decision' => 'required|in:approved,declined']);
         DB::transaction(function () use ($leave, $data, $request) {
             Payroll::lockOrganisation();
-            PayrollPeriod::checkDate($leave->leave_date, 'leave_date');
             $membership = Organisation::current()->memberships()->accepted()->where('user_id', $leave->user_id)->firstOrFail();
             $changed = LeaveRequest::whereKey($leave->id)->where('status', 'submitted')->update([
                 'status' => $data['decision'], 'reviewed_by' => $request->user()->id, 'reviewed_at' => now(),

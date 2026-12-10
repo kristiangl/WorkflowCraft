@@ -82,11 +82,10 @@ class TimesheetController extends Controller
 
         DB::transaction(function () use ($user, $data, $entry) {
             Payroll::lockOrganisation();
-            PayrollPeriod::checkDate($data['entry_date']);
             if ($entry) {
                 $current = $this->editable($entry->timesheet_week_id, $user->id);
                 $entry = $current->entries()->findOrFail($entry->id);
-                PayrollPeriod::checkDate($entry->entry_date->toDateString());
+                PayrollPeriod::assertUnpaid($entry->payroll_period_id);
                 Organisation::assertUnlocked('wip_lock_date', $entry->entry_date->toDateString(), 'entry_date', 'Time entries dated');
             }
             // Time goes on the timesheet that covers its date, whichever one is open on screen.
@@ -146,7 +145,7 @@ class TimesheetController extends Controller
         $this->active($request);
         $start = DB::transaction(function () use ($request, $entry) {
             Payroll::lockOrganisation();
-            PayrollPeriod::checkDate($entry->entry_date->toDateString());
+            PayrollPeriod::assertUnpaid($entry->payroll_period_id);
             Organisation::assertUnlocked('wip_lock_date', $entry->entry_date->toDateString(), 'entry_date', 'Time entries dated');
             $sheet = $this->editable($entry->timesheet_week_id, $request->user()->id);
             $sheet->entries()->findOrFail($entry->id)->delete();
@@ -186,7 +185,7 @@ class TimesheetController extends Controller
             $locked = TimesheetWeek::whereKey($sheet->id)->lockForUpdate()->firstOrFail();
             abort_unless($locked->status === 'submitted', 409, 'Adjust pay settings while the week is awaiting review.');
             $entry = $locked->entries()->findOrFail($entry->id);
-            PayrollPeriod::checkDate($entry->entry_date->toDateString());
+            PayrollPeriod::assertUnpaid($entry->payroll_period_id);
             $entry->update($data);
         }, 3);
 
@@ -209,9 +208,7 @@ class TimesheetController extends Controller
                 if ($locked->entries()->whereNotNull('invoice_id')->exists()) {
                     throw ValidationException::withMessages(['decision' => 'Void the invoice that bills this week before reopening it.']);
                 }
-                foreach ($locked->entries()->pluck('entry_date') as $date) {
-                    PayrollPeriod::checkDate($date->toDateString(), 'decision');
-                }
+                // Paid entries stay as they are; reopening lets late time be added, which the next pay run pays as back pay.
             }
 
             return TimesheetWeek::whereKey($sheet->id)->where('status', $from)->update([

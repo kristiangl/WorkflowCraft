@@ -113,9 +113,13 @@
     </section>
 
     <section class="panel padded form-panel" id="leave">
-        <h2>Leave</h2>
-        <label>Full-time hours per day <input name="full_time_hours_per_day" type="number" min="1" max="24" step="0.01" value="{{ $v('full_time_hours_per_day') }}" required>
-            <small>A full-time day, Monday to Friday. Leave entitlements are set as full-time days, and everyone accrues pro rata to the ordinary hours they work.</small></label>
+        <h2>Payroll and leave</h2>
+        <div class="form-grid">
+            <label>Full-time hours per day <input name="full_time_hours_per_day" type="number" min="1" max="24" step="0.01" value="{{ $v('full_time_hours_per_day') }}" required>
+                <small>A full-time day, Monday to Friday. Leave entitlements are set as full-time days, and everyone accrues pro rata to the ordinary hours they work.</small></label>
+            <label>Super guarantee rate (%) <input name="super_rate" type="number" min="0" max="100" step="0.01" value="{{ $v('super_rate') }}" required>
+                <small>Paid on ordinary time earnings: ordinary hours and paid leave, not overtime. A person’s own rate in Finance → Payroll overrides it.</small></label>
+        </div>
     </section>
 
     <section class="panel padded form-panel">
