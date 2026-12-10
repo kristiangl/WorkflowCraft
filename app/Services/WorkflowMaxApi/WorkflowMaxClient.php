@@ -5,6 +5,7 @@ namespace App\Services\WorkflowMaxApi;
 use App\Models\WorkflowMaxConnection;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Response;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Sleep;
 
@@ -24,9 +25,6 @@ class WorkflowMaxClient
 
     /** Stay a little under 60 a minute so other tools on the same app aren't starved. */
     private const PER_MINUTE = 55;
-
-    /** @var list<float> */
-    private array $sent = [];
 
     public function __construct(private WorkflowMaxConnection $connection) {}
 
@@ -121,7 +119,7 @@ class WorkflowMaxClient
                 $response->status() === 401 => 'WorkflowMax no longer accepts this connection. Connect again.',
                 $response->status() === 403 => 'WorkflowMax refused access. The connecting person needs the “Authorize 3rd Party Full Access” privilege.',
                 default => "WorkflowMax answered with error {$response->status()} for {$path}.",
-            });
+            }, $response->status());
         }
 
         return $response;
@@ -212,13 +210,31 @@ class WorkflowMaxClient
         return is_array($payload) ? array_map('strval', array_keys($payload)) : ['not a JWT'];
     }
 
-    private function throttle(): void
+    /**
+     * Seconds until the next request fits under the rate limit. Request times are kept in the cache, because an import
+     * downloads over many short web requests and the limit counts all of them.
+     */
+    public function waitSeconds(): int
     {
         $now = microtime(true);
-        $this->sent = array_values(array_filter($this->sent, fn ($at) => $at > $now - 60));
-        if (count($this->sent) >= self::PER_MINUTE) {
-            Sleep::for((int) ceil($this->sent[0] + 60 - $now))->seconds();
+        $sent = array_values(array_filter(Cache::get($this->throttleKey(), []), fn ($at) => $at > $now - 60));
+
+        return count($sent) >= self::PER_MINUTE ? max(1, (int) ceil($sent[count($sent) - self::PER_MINUTE] + 60 - $now)) : 0;
+    }
+
+    private function throttle(): void
+    {
+        if ($wait = $this->waitSeconds()) {
+            Sleep::for($wait)->seconds();
         }
-        $this->sent[] = microtime(true);
+        $now = microtime(true);
+        $sent = array_values(array_filter(Cache::get($this->throttleKey(), []), fn ($at) => $at > $now - 60));
+        $sent[] = $now;
+        Cache::put($this->throttleKey(), $sent, 120);
+    }
+
+    private function throttleKey(): string
+    {
+        return 'workflowmax-api-sent:'.$this->connection->organisation_id;
     }
 }

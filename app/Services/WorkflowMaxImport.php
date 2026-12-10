@@ -15,9 +15,13 @@ use App\Models\JobTask;
 use App\Models\JobTaskAllocation;
 use App\Models\Organisation;
 use App\Models\OrganisationMembership;
+use App\Models\PayrollPeriod;
 use App\Models\Task;
+use App\Models\TimesheetEntry;
+use App\Models\TimesheetWeek;
 use App\Models\User;
 use App\Models\WorkJob;
+use App\Services\Timesheets\TimesheetPeriod;
 use Brick\Math\BigDecimal;
 use Brick\Math\RoundingMode;
 use Carbon\CarbonImmutable;
@@ -92,6 +96,9 @@ class WorkflowMaxImport
     private ?array $timesheetRows = null;
 
     private ?string $unusablePassword = null;
+
+    /** @var array<string, list<int>> records this run created, by kind, so matching never mistakes them for earlier imports */
+    private array $created = [];
 
     private int $importer;
 
@@ -221,7 +228,8 @@ class WorkflowMaxImport
             $this->refs[$ref->source_type][$ref->source_id] = $ref->model_id;
         }
 
-        $this->timesheetRows = $tables['job_timesheets'];
+        $this->timesheetRows = $tables['api_time'] ?? $tables['job_timesheets'];
+        $this->created = [];
         $this->importStaff($tables['staff']);
         $fields = $this->importCustomFields($tables['custom_fields']);
         $clients = $this->importClients($tables['clients']);
@@ -236,7 +244,11 @@ class WorkflowMaxImport
         $this->importCustomValues($fields, $tables['job_custom_field_values'], 'Job ID', $jobs, 'job');
         $invoices = $this->importInvoices($tables, $clients, $jobs, $assignments, $tasks);
         $this->importCosts($tables['job_costs'], $tables['invoice_costs'], $jobs, $invoices);
-        $this->importTime($tables['job_timesheets'], $tables['job_tasks'], $assignments);
+        if (isset($tables['api_time'])) {
+            $this->importApiTime($tables['api_time'], $assignments, $invoices);
+        } else {
+            $this->importTime($tables['job_timesheets'], $tables['job_tasks'], $assignments);
+        }
 
         $organisation->workflowmax_imported_at ??= now();
         $organisation->save();
@@ -406,12 +418,18 @@ class WorkflowMaxImport
                 $this->warnings[] = 'Some client addresses belong to clients that are not in the export, so they were skipped.';
                 continue;
             }
-            $this->save('client_addresses', 'client_address', $id, $this->find('client_address', $id), ClientAddress::class, [
-                'client_id' => $clients[$row['Client Id']], 'type' => Str::lower($this->text($row['Type'], 30)),
+            $type = Str::lower($this->text($row['Type'], 30));
+            $address = $this->find('client_address', $id, fn () => ClientAddress::where('client_id', $clients[$row['Client Id']])->where('type', $type)
+                ->whereNotIn('id', $this->created['client_address'] ?? [])->first());
+            $address = $this->save('client_addresses', 'client_address', $id, $address, ClientAddress::class, [
+                'client_id' => $clients[$row['Client Id']], 'type' => $type,
                 'line1' => $this->optional($row['Address/Mailing Line 1'] ?? ''), 'city' => $this->optional($row['Address/Mailing City'] ?? ''),
                 'state' => $this->optional($row['Address/Mailing State'] ?? '', 100), 'postcode' => $this->optional($row['Address/Mailing Postcode'] ?? '', 20),
                 'country' => $this->optional($row['Address/Mailing Country'] ?? '', 100),
             ]);
+            if ($address->wasRecentlyCreated) {
+                $this->created['client_address'][] = $address->id;
+            }
         }
     }
 
@@ -428,13 +446,19 @@ class WorkflowMaxImport
                 continue;
             }
             $name = $this->optional($row['Name']) ?? trim(($row['First Name'] ?? '').' '.($row['Last Name'] ?? ''));
-            $map[$id] = $this->save('contacts', 'contact', $id, $this->find('contact', $id), ClientContact::class, [
+            $contact = $this->find('contact', $id, fn () => ClientContact::where('client_id', $clientOf[$id])->where('name', trim($name))
+                ->whereNotIn('id', $this->created['contact'] ?? [])->first());
+            $contact = $this->save('contacts', 'contact', $id, $contact, ClientContact::class, [
                 'client_id' => $clientOf[$id], 'name' => $this->text($name), 'first_name' => $this->optional($row['First Name'] ?? ''),
                 'last_name' => $this->optional($row['Last Name'] ?? ''), 'position' => $this->optional($row['Position'] ?? ''),
                 'salutation' => $this->optional($row['Salutation'] ?? ''), 'addressee' => $this->optional($row['Addressee'] ?? ''),
                 'phone' => $this->optional($row['Phone'] ?? '', 100), 'mobile' => $this->optional($row['Mobile'] ?? '', 100),
                 'email' => $this->optional($row['Email'] ?? ''),
-            ])->id;
+            ]);
+            if ($contact->wasRecentlyCreated) {
+                $this->created['contact'][] = $contact->id;
+            }
+            $map[$id] = $contact->id;
         }
 
         return $map;
@@ -587,13 +611,22 @@ class WorkflowMaxImport
                 continue;
             }
             $text = trim(($row['Title'] !== '' ? $row['Title']."\n\n" : '').$row['Note']);
-            $update = WorkJob::findOrFail($jobs[$row['Job Id']])->updates()->make([
+            $job = WorkJob::findOrFail($jobs[$row['Job Id']]);
+            // An export and the API word the date differently, so a note already on the job is matched by its text.
+            $existing = $job->updates()->where('note', mb_substr($text !== '' ? $text : '(Empty note)', 0, 20000))->whereNotIn('id', $this->created['job_note'] ?? [])->first();
+            if ($existing) {
+                $this->link('job_note', $source, $existing);
+                $this->count('notes', 'matched');
+                continue;
+            }
+            $update = $job->updates()->make([
                 'user_id' => $this->staff[$row['Organization User Id'] ?? '']['id'] ?? $this->importer,
                 'note' => mb_substr($text !== '' ? $text : '(Empty note)', 0, 20000),
             ]);
             $update->created_at = $this->dateTime($row['Created At']) ?? now();
             $update->save();
             $this->link('job_note', $source, $update);
+            $this->created['job_note'][] = $update->id;
             $this->count('notes', 'created');
         }
     }
@@ -733,7 +766,7 @@ class WorkflowMaxImport
         $billed = [];
         foreach ($invoiceCosts as $line) {
             if (isset($invoices[$line['Invoice ID']])) {
-                $billed[] = ['job' => $line['Job ID'] ?? '', 'description' => $line['Invoice Cost Description'], 'amount' => $this->decimal($line['Final Amount']), 'invoice' => $invoices[$line['Invoice ID']]];
+                $billed[] = ['job' => $line['Job ID'] ?? '', 'cost' => $line['Job Cost Id'] ?? '', 'description' => $line['Invoice Cost Description'], 'amount' => $this->decimal($line['Final Amount']), 'invoice' => $invoices[$line['Invoice ID']]];
             }
         }
         foreach ($rows as $row) {
@@ -741,16 +774,33 @@ class WorkflowMaxImport
                 $this->count('expenses', 'skipped');
                 continue;
             }
-            $source = hash('sha256', implode("\n", [$row['Job Id'], $row['Date'], $row['Description'], $row['Quantity'], $row['Unit Cost'], $row['Unit Price']]));
-            if (isset($this->refs['job_cost'][$source])) {
+            $hash = hash('sha256', implode("\n", [$row['Job Id'], $row['Date'], $row['Description'], $row['Quantity'], $row['Unit Cost'], $row['Unit Price']]));
+            $source = ($row['Id'] ?? '') !== '' ? $row['Id'] : $hash;
+            if (isset($this->refs['job_cost'][$source]) || isset($this->refs['job_cost'][$hash])) {
                 $this->count('expenses', 'matched');
                 continue;
             }
             $quantity = BigDecimal::of($this->decimal($row['Quantity']) ?? '1');
             $cost = (string) $quantity->multipliedBy($this->decimal($row['Unit Cost']) ?? '0')->toScale(2, RoundingMode::HalfUp);
             $price = (string) $quantity->multipliedBy($this->decimal($row['Unit Price']) ?? '0')->toScale(2, RoundingMode::HalfUp);
+            $date = $this->date($row['Date']) ?? throw new InvalidArgumentException('A job cost has no date.');
+            // The same cost from an export and from the API is stored under different keys, so match it by what it is.
+            $existing = JobExpense::where('work_job_id', $jobs[$row['Job Id']])->whereDate('expense_date', $date)->where('description', trim($row['Description']))
+                ->where('billable_amount', $price)->whereNotIn('id', $this->created['job_cost'] ?? [])->first();
+            if ($existing) {
+                $this->link('job_cost', $source, $existing);
+                $this->count('expenses', 'matched');
+                continue;
+            }
             $invoice = null;
             foreach ($billed as $index => $line) {
+                if (($row['Id'] ?? '') !== '' && $line['cost'] === $row['Id']) {
+                    $invoice = $line['invoice'];
+                    unset($billed[$index]);
+                    break;
+                }
+            }
+            foreach ($invoice ? [] : $billed as $index => $line) {
                 if ($line['description'] === $row['Description'] && ($line['job'] === '' || $line['job'] === $row['Job Id'])
                     && $line['amount'] !== null && BigDecimal::of($line['amount'])->isEqualTo($price)) {
                     $invoice = $line['invoice'];
@@ -763,7 +813,7 @@ class WorkflowMaxImport
             $review = $billable && ! $invoice;
             $expense = JobExpense::create([
                 'work_job_id' => $jobs[$row['Job Id']], 'user_id' => WorkJob::whereKey($jobs[$row['Job Id']])->value('manager_id') ?? $this->importer,
-                'expense_date' => $this->date($row['Date']) ?? throw new InvalidArgumentException('A job cost has no date.'),
+                'expense_date' => $date,
                 'description' => $this->text($row['Description']), 'supplier' => null, 'cost_amount' => $cost, 'billable_amount' => $price,
                 'is_billable' => $billable, 'status' => $review ? 'submitted' : 'approved',
                 'reviewed_by' => $review ? null : $this->importer, 'reviewed_at' => $review ? null : now(),
@@ -775,6 +825,7 @@ class WorkflowMaxImport
                 $this->warnings[] = "Job cost “{$row['Description']}” ({$price}) is billable but no invoice in the export billed it. It is waiting for review on its job’s expenses page, so it is not billed until a manager approves it.";
             }
             $this->link('job_cost', $source, $expense);
+            $this->created['job_cost'][] = $expense->id;
             $this->count('expenses', 'created');
         }
     }
@@ -812,6 +863,163 @@ class WorkflowMaxImport
         foreach (array_chunk($batch, 200) as $chunk) {
             HistoricalTimeEntry::insert($chunk);
         }
+    }
+
+    /**
+     * Time from the WorkflowMax API becomes ordinary timesheet entries. WorkflowMax says which invoice billed each entry,
+     * so billed time is linked to that invoice and is never billed again, and unbilled time is ready to invoice here.
+     * Timesheets for periods that ended before the switch-over date (or before today, without one) are approved, since
+     * WorkflowMax already reviewed that time; later time goes onto timesheets people can edit and submit. Time from an
+     * earlier import is moved, not copied. Time on locked dates stays as read-only history.
+     */
+    private function importApiTime(array $rows, array $assignments, array $invoices): void
+    {
+        $organisationId = Organisation::currentId();
+        $openFrom = Organisation::option('time_cutover') ?: CarbonImmutable::now(Organisation::timezone())->toDateString();
+        $lockedTo = Organisation::option('wip_lock_date');
+        $payroll = PayrollPeriod::whereNotNull('locked_at')->get(['start_date', 'end_date']);
+        $rates = OrganisationMembership::where('organisation_id', $organisationId)->pluck('base_pay_rate', 'user_id');
+        $voided = Invoice::whereIn('id', $invoices)->where('status', 'void')->pluck('id')->flip();
+        $jobTasks = JobTask::whereIn('id', $assignments)->with('task', 'job')->get()->keyBy('id');
+
+        // Entries an earlier import put on timesheets or kept as history, by WorkflowMax ID and, in case an export
+        // used other IDs, by person, job task, date and length.
+        $placed = TimesheetEntry::whereNotNull('import_source')->whereHas('week')->with('week:id,user_id')->get(['id', 'timesheet_week_id', 'job_task_id', 'entry_date', 'hours', 'invoice_id', 'import_source']);
+        $placedById = $placed->keyBy('import_source');
+        $placedByShape = $placed->groupBy(fn ($entry) => $this->timeShape($entry->week->user_id, $entry->job_task_id, $entry->entry_date->toDateString(), (int) round((float) $entry->hours * 60)))->map->all()->all();
+        $history = HistoricalTimeEntry::get(['id', 'source_id', 'user_id', 'job_task_id', 'entry_date', 'minutes']);
+        $historyById = $history->keyBy('source_id');
+        $historyByShape = $history->groupBy(fn ($entry) => $this->timeShape($entry->user_id, $entry->job_task_id, $entry->entry_date->toDateString(), $entry->minutes))->map->all()->all();
+        $usedHistory = [];
+
+        $sheets = [];
+        $keep = [];
+        $unbilledClosed = 0;
+        $unknownInvoice = 0;
+        foreach ($rows as $id => $row) {
+            $id = (string) $id;
+            $user = $this->staff[$row['Staff']]['id'] ?? null;
+            $assignment = $assignments[$row['Job Task Id']] ?? null;
+            if (! $user || ! $assignment) {
+                $this->count('time', 'skipped');
+                continue;
+            }
+            $minutes = $this->value($row['Minutes']);
+            $date = $this->date($row['Date']);
+            if (! $date || ! preg_match('/^\d{1,4}$/D', $minutes) || (int) $minutes > 1440 || strlen($id) > 100 || ! mb_check_encoding($row['Note'], 'UTF-8')) {
+                throw new InvalidArgumentException('WorkflowMax sent a time entry with an invalid date, duration, identifier or note.');
+            }
+            $minutes = (int) $minutes;
+            $shape = $this->timeShape($user, $assignment, $date, $minutes);
+
+            // An invoice cancelled in WorkflowMax gave its time back to be billed again.
+            $invoice = null;
+            if ($row['Invoice Id'] !== '') {
+                $invoice = $invoices[$row['Invoice Id']] ?? false;
+                $invoice = $invoice !== false && $voided->has($invoice) ? null : $invoice;
+            }
+
+            // A match by shape never takes an entry that a later row will claim by its own ID.
+            $entry = $placedById->get($id);
+            while (! $entry && ! empty($placedByShape[$shape])) {
+                $candidate = array_shift($placedByShape[$shape]);
+                $entry = isset($rows[$candidate->import_source]) ? null : $candidate;
+            }
+            if ($entry) {
+                if ($invoice && $entry->invoice_id === null) {
+                    TimesheetEntry::whereKey($entry->id)->whereNull('invoice_id')->update(['invoice_id' => $invoice]);
+                    $this->count('time_invoiced', 'created');
+                }
+                $this->count('time', 'matched');
+                continue;
+            }
+
+            $old = $historyById->get($id);
+            if ($old && isset($usedHistory[$old->id])) {
+                $old = null;
+            }
+            while (! $old && ! empty($historyByShape[$shape])) {
+                $candidate = array_shift($historyByShape[$shape]);
+                $old = isset($usedHistory[$candidate->id]) || isset($rows[$candidate->source_id]) ? null : $candidate;
+            }
+            if ($old) {
+                $usedHistory[$old->id] = true;
+            }
+
+            // Billed on an invoice that wasn't downloaded: kept as history so it can't be billed a second time.
+            if ($invoice === false) {
+                $unknownInvoice++;
+            }
+            $inLockedPayroll = $payroll->contains(fn ($period) => substr((string) $period->start_date, 0, 10) <= $date && substr((string) $period->end_date, 0, 10) >= $date);
+            $sheet = null;
+            if ($invoice !== false && ! ($lockedTo && $date <= $lockedTo) && ! $inLockedPayroll) {
+                $sheets[$user] ??= TimesheetWeek::where('user_id', $user)->get();
+                $period = TimesheetPeriod::among($sheets[$user], $date);
+                $sheet = $period->sheet;
+                if (! $sheet) {
+                    $approved = $period->end()->toDateString() < $openFrom;
+                    $sheet = TimesheetWeek::create([
+                        'user_id' => $user, 'week_start' => $period->start->toDateString(), 'days' => $period->days, 'organisation_id' => $organisationId,
+                        'status' => $approved ? 'approved' : 'draft', 'submitted_at' => $approved ? now() : null,
+                        'reviewed_by' => $approved ? $this->importer : null, 'reviewed_at' => $approved ? now() : null,
+                        'review_note' => $approved ? 'Imported from WorkflowMax.' : null,
+                    ]);
+                    $sheets[$user]->push($sheet);
+                    $this->count('timesheets', 'created');
+                } elseif ($date >= $openFrom && ! $sheet->isEditable()) {
+                    // Like the switch-over, never change a submitted or approved timesheet's current work.
+                    $sheet = null;
+                }
+            }
+
+            if (! $sheet) {
+                if (! $old) {
+                    $keep[] = [
+                        'organisation_id' => $organisationId, 'source_id' => $id, 'user_id' => $user, 'job_task_id' => $assignment,
+                        'entry_date' => $date, 'minutes' => $minutes, 'is_billable' => $this->flag($row['Billable']),
+                        'notes' => $row['Note'] === '' ? null : mb_substr($row['Note'], 0, 20000), 'created_at' => now(),
+                    ];
+                }
+                $this->count('time', 'history');
+                continue;
+            }
+
+            $billable = $this->flag($row['Billable']);
+            $created = $sheet->entries()->create([
+                'job_task_id' => $assignment, 'entry_date' => $date, 'hours' => number_format(round($minutes / 60, 2), 2, '.', ''),
+                'notes' => $row['Note'] === '' ? null : mb_substr($row['Note'], 0, 2000), 'is_billable' => $billable,
+                'pay_rate' => $this->decimal($row['Base Rate']) ?? $rates[$user] ?? '0.00',
+                'billable_rate' => $this->decimal($row['Charge Rate']) ?? $jobTasks[$assignment]->effectiveBillableRate(),
+                'multiplier' => '1.00', 'multiply_billable' => false, 'is_ordinary' => true, 'import_source' => $id,
+            ]);
+            if ($invoice) {
+                $created->forceFill(['invoice_id' => $invoice])->save();
+                $this->count('time_invoiced', 'created');
+            } elseif ($billable && $date < $openFrom && in_array($jobTasks[$assignment]->job?->state, ['completed', 'cancelled'], true)) {
+                $unbilledClosed += $minutes;
+            }
+            if ($old) {
+                $old->delete();
+                $this->count('time', 'moved');
+            } else {
+                $this->count('time', 'created');
+            }
+        }
+        foreach (array_chunk($keep, 200) as $chunk) {
+            HistoricalTimeEntry::insert($chunk);
+        }
+
+        if ($unbilledClosed) {
+            $this->warnings[] = number_format($unbilledClosed / 60, 1).' hours of billable time on completed or cancelled jobs was never invoiced in WorkflowMax. It shows as unbilled work on those jobs.';
+        }
+        if ($unknownInvoice) {
+            $this->warnings[] = number_format($unknownInvoice).' time '.($unknownInvoice === 1 ? 'entry was' : 'entries were').' billed on invoices that weren’t downloaded, so '.($unknownInvoice === 1 ? 'it stays' : 'they stay').' as read-only history and can’t be billed again.';
+        }
+    }
+
+    private function timeShape(int $user, int $assignment, string $date, int $minutes): string
+    {
+        return $user.'|'.$assignment.'|'.$date.'|'.$minutes;
     }
 
     private function taskLine(array $line, array $assignments, array $tasks, $jobTasks, $taskNames): string

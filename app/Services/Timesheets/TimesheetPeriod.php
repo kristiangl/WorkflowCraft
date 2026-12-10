@@ -20,8 +20,17 @@ final class TimesheetPeriod
 
     public static function for(int $userId, string $date): self
     {
+        return self::among(TimesheetWeek::where('user_id', $userId)->get(['id', 'user_id', 'week_start', 'days', 'status', 'review_note', 'organisation_id']), $date);
+    }
+
+    /**
+     * The period for a date given all of one person's timesheets, for callers placing many entries at once.
+     *
+     * @param  iterable<TimesheetWeek>  $sheets
+     */
+    public static function among(iterable $sheets, string $date): self
+    {
         $day = CarbonImmutable::parse($date, Organisation::timezone())->startOfDay();
-        $sheets = TimesheetWeek::where('user_id', $userId)->get(['id', 'user_id', 'week_start', 'days', 'status', 'review_note', 'organisation_id']);
         foreach ($sheets as $sheet) {
             $start = CarbonImmutable::parse($sheet->week_start->toDateString(), Organisation::timezone());
             if ($day->betweenIncluded($start, $start->addDays($sheet->days - 1))) {

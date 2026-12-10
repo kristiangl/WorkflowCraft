@@ -16,7 +16,7 @@
 @if($organisation->name)
 <section class="panel padded form-panel" id="workflowmax-api">
     <h2>WorkflowMax API connection</h2>
-    <p>Connect straight to your WorkflowMax account to import its full history, including which time has been invoiced.</p>
+    <p>Connect straight to your WorkflowMax account to import its full history, including which time has been invoiced. This replaces the export ZIP below.</p>
     @error('workflowmax')<div class="errors" role="alert">{{ $message }}</div>@enderror
     @if($connection?->connected())
         <p class="notice">Connected to {{ $connection->account_name ?? 'WorkflowMax' }}{{ $connection->connected_at ? ' since '.$connection->connected_at->timezone(\App\Models\Organisation::timezone())->format('j M Y') : '' }}.</p>
@@ -25,6 +25,20 @@
             <form method="post" action="{{ route('setup.workflowmax.connect') }}">@csrf<button class="button subdued">Reconnect</button></form>
             <form method="post" action="{{ route('setup.workflowmax.disconnect') }}" onsubmit="return confirm('Disconnect WorkflowMax and remove its app details?')">@csrf @method('DELETE')<button class="button subdued">Disconnect</button></form>
         </div>
+        <h3>Import from WorkflowMax</h3>
+        <p>Brings in staff, clients, contacts, jobs, tasks, invoices, payments, costs and every time entry. Records already here, including anything from an earlier export, are matched and only empty fields are filled in.</p>
+        <p>Time goes onto people’s timesheets as normal entries, linked to the invoices that billed it, so it can be edited and is never billed twice. Timesheets for periods before the <a class="text-link" href="#switch-over">switch-over date</a> (or before today, if there isn’t one) are approved. Time already imported as history moves onto them.</p>
+        <p class="muted">The download runs at WorkflowMax’s limit of 60 requests a minute, so a long history can take a few minutes. Keep this page open until the preview appears.</p>
+        <form class="form-stack" method="post" action="{{ route('setup.workflowmax.preview') }}" data-import-form data-import-mode="api"
+            data-import-url="{{ route('setup.workflowmax.import') }}" data-download-url="{{ route('setup.workflowmax.download') }}">
+            @csrf
+            <div class="actions">
+                <button class="button subdued" type="submit">Preview import</button>
+                <button class="button primary" type="button" data-confirm hidden>Import records</button>
+                <button class="button subdued" type="button" data-refresh hidden>Download again</button>
+            </div>
+            <div data-results aria-live="polite"></div>
+        </form>
     @else
         <ol class="steps">
             <li>In the WorkflowMax Developer Portal, create an app with this <strong>Redirect URL</strong>:
@@ -67,14 +81,13 @@
             <div data-results aria-live="polite"></div>
         </form>
         <noscript><p>Enable JavaScript to preview and import the archive.</p></noscript>
-        <script src="{{ \App\Support\Asset::url('workflowmax-import.js') }}" defer></script>
     @endif
 </section>
 
 @if($organisation->name)
 <section class="panel padded form-panel" id="switch-over">
     <h2>Switch-over date</h2>
-    <p>The day you started recording time in WorkflowCraft. Imported WorkflowMax time on or after this date moves onto people’s timesheets as normal entries they can edit and submit, and it’s paid and invoiced here once approved. Earlier time stays as read-only history, since WorkflowMax already paid and invoiced it.</p>
+    <p>The day you started recording time in WorkflowCraft. Imported WorkflowMax time on or after this date moves onto people’s timesheets as normal entries they can edit and submit, and it’s paid and invoiced here once approved. Earlier time from an export stays as read-only history, since WorkflowMax already paid and invoiced it; the API import puts it on approved timesheets instead.</p>
     <form class="form-stack" method="post" action="{{ route('setup.cutover') }}">
         @csrf @method('PUT')
         <label>Switched from WorkflowMax on <input type="date" name="time_cutover" value="{{ old('time_cutover', $organisation->setting('time_cutover')) }}"></label>
@@ -101,4 +114,5 @@
     @endif
 </section>
 @endif
+@if($organisation->name)<script src="{{ \App\Support\Asset::url('workflowmax-import.js') }}" defer></script>@endif
 @endsection

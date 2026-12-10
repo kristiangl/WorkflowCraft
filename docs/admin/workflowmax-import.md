@@ -47,11 +47,27 @@ The API connection lets WorkflowCraft read your WorkflowMax account directly, in
 3. Choose **Connect to WorkflowMax** and approve access. The person connecting needs the "Authorize 3rd Party Full Access" privilege in WorkflowMax.
 4. Use **Test connection** to check it. WorkflowCraft refreshes the sign-in by itself; if it isn't used for 60 days, connect again.
 
-The server must be able to reach `https://oauth.workflowmax.com` and `https://api.workflowmax.com`. Importing through the connection is being added in a following release.
+The server must be able to reach `https://oauth.workflowmax.com` and `https://api.workflowmax.com`.
+
+## Importing through the API
+
+Once connected, **Preview import** under **Import from WorkflowMax** downloads staff, clients, contacts, jobs (current, on hold, completed and cancelled), tasks, invoices, payments, job costs and every time entry. WorkflowMax allows 60 requests a minute, so the download runs in short steps and can take a few minutes for a long history; keep the page open until the preview appears. The download is kept on the server for 12 hours so previews don't repeat it, and deleted once imported. **Download again** fetches fresh data.
+
+The preview and staff list work the same as the export import, and records already here, including anything from an earlier export, are matched and only their empty fields are filled in.
+
+Time is handled differently from the export:
+
+- Every entry goes onto the person's timesheet as a normal entry they can edit, with WorkflowMax's cost and charge rates.
+- Time WorkflowMax invoiced is linked to that invoice, so it's never billed again. Unbilled time is ready to invoice here. The preview warns about billable time on completed or cancelled jobs that was never invoiced.
+- Timesheets for periods that ended before the [switch-over date](#switch-over-date), or before today if there isn't one, are created as approved. Later timesheets stay editable, and submitted or approved ones aren't changed.
+- Time an earlier import kept as history is moved onto the timesheets, not copied. It's matched by its WorkflowMax ID, or by person, job task, date and length.
+- Time on or before the WIP lock date, in a locked payroll period, or billed on an invoice that wasn't downloaded stays as read-only history.
+
+Importing again matches what's already there and adds nothing twice.
 
 ## Switch-over date
 
-Set **Switched from WorkflowMax on** (Settings → Import → Switch-over date) to the day you started recording time in WorkflowCraft. Imported time on or after that date moves onto each person's timesheet as normal entries: they can edit and submit them, and once approved they're paid and invoiced here like any other time. Time before the date stays as read-only history, because WorkflowMax already paid and invoiced it.
+Set **Switched from WorkflowMax on** (Settings → Import → Switch-over date) to the day you started recording time in WorkflowCraft. Imported time on or after that date moves onto each person's timesheet as normal entries: they can edit and submit them, and once approved they're paid and invoiced here like any other time. Time before the date stays as read-only history, because WorkflowMax already paid and invoiced it. The [API import](#importing-through-the-api) instead puts earlier time onto approved timesheets, linked to its invoices.
 
 Saving the date moves matching time straight away, and later imports do the same. Entries stay as history when their timesheet is already submitted or approved, or the date is on or before the WIP lock date or in a locked payroll period. A moved entry remembers its WorkflowMax ID, so importing the export again doesn't add it twice. Clearing the date doesn't move anything back.
 

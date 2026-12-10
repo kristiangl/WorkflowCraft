@@ -160,6 +160,11 @@ Route::middleware(['auth', SelectOrganisation::class, \App\Http\Middleware\Requi
         Route::post('/test', 'test')->middleware('throttle:10,1')->name('test');
         Route::delete('/', 'disconnect')->name('disconnect');
     });
+    Route::prefix('setup/import/workflowmax')->name('setup.workflowmax.')->controller(\App\Http\Controllers\WorkflowMaxApiImportController::class)->group(function () {
+        Route::post('/download', 'download')->middleware('throttle:import-preview')->name('download');
+        Route::post('/preview', 'preview')->middleware('throttle:import-preview')->name('preview');
+        Route::post('/import', 'import')->middleware('throttle:import-run')->name('import');
+    });
 
     Route::prefix('setup')->name('setup.')->controller(SetupController::class)->group(function () {
         Route::get('/team', 'team')->name('team');

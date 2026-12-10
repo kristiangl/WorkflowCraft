@@ -1,17 +1,28 @@
-const form = document.querySelector('[data-import-form]');
-const fileInput = form.elements.archive;
+document.querySelectorAll('[data-import-form]').forEach((form, index) => setUpImport(form, index));
+
+function setUpImport(form, index) {
+const fileInput = form.elements.archive ?? null;
 const previewButton = form.querySelector('[type="submit"]');
 const importButton = form.querySelector('[data-confirm]');
+const refreshButton = form.querySelector('[data-refresh]');
 const results = form.querySelector('[data-results]');
 const historical = form.dataset.importMode === 'historical-time';
+const api = form.dataset.importMode === 'api';
 const labels = historical
     ? { ready: 'Ready', already_imported: 'Already imported', unmatched_staff: 'Unmatched staff', unmatched_task: 'Unmatched tasks' }
     : {
         staff: 'Staff', clients: 'Clients', client_addresses: 'Client addresses', contacts: 'Contacts', custom_fields: 'Custom fields',
         custom_values: 'Custom field values', tasks: 'Catalogue tasks', jobs: 'Jobs', job_tasks: 'Job tasks', job_staff: 'Job team places',
-        allocations: 'Task allocations', notes: 'Job notes', invoices: 'Invoices', payments: 'Payments', expenses: 'Job costs', time: 'Historical time',
+        allocations: 'Task allocations', notes: 'Job notes', invoices: 'Invoices', payments: 'Payments', expenses: 'Job costs',
+        ...(api ? { time: 'Time entries', timesheets: 'Timesheets', time_invoiced: 'Linked to invoices' } : { time: 'Historical time' }),
     };
-const outcomes = { created: 'new', updated: 'filled in', matched: 'already here', skipped: 'skipped' };
+if (api) {
+    delete labels.custom_fields;
+    delete labels.custom_values;
+}
+const outcomes = { created: 'new', moved: 'moved from history', updated: 'filled in', matched: 'already here', history: 'kept as history', skipped: 'skipped' };
+let downloaded = false;
+let downloadSummary = '';
 const statuses = {
     email: 'Matched by email', saved: 'Saved choice', chosen: 'Assigned', created: 'Will be created', unmatched: 'No match', skipped: 'Not imported',
 };
@@ -42,7 +53,7 @@ function element(tag, properties = {}, ...children) {
     return node;
 }
 
-fileInput.addEventListener('change', () => {
+fileInput?.addEventListener('change', () => {
     results.textContent = '';
     importButton.hidden = true;
     choices.clear();
@@ -94,7 +105,7 @@ function staffTable() {
         element('p', { className: 'muted', textContent: 'Choose whose account each person’s time, team places and allocations belong to. New staff accounts sign in with “Forgot password”; people WorkflowMax lists as no longer working are added with access suspended. Choices are saved for later imports.' }),
     );
 
-    const datalist = element('datalist', { id: 'workflowmax-members' });
+    const datalist = element('datalist', { id: `workflowmax-members-${index}` });
     for (const member of members) {
         datalist.append(element('option', { value: member.label }));
     }
@@ -178,7 +189,7 @@ function staffTable() {
             type: 'text', placeholder: 'Type a member’s name', value: action.value === 'assign' ? memberLabel(value) : '',
             ariaLabel: `Member for ${person.name}`, hidden: action.value !== 'assign',
         });
-        memberInput.setAttribute('list', 'workflowmax-members');
+        memberInput.setAttribute('list', `workflowmax-members-${index}`);
         const problem = element('small', { className: 'staff-map-problem' });
 
         action.addEventListener('change', () => {
@@ -212,27 +223,66 @@ function staffTable() {
     return wrapper;
 }
 
-async function send(importing) {
+async function failure(response) {
+    const payload = await response.json().catch(() => ({}));
+    return new Error(Object.values(payload.errors ?? {})[0]?.[0] ?? payload.message ?? 'The request could not be completed. Refresh the page and try again.');
+}
+
+// The API download runs as short steps so slow hosting doesn't cut it off; each step reports how far it got.
+async function download(restart, progress) {
+    for (let first = true; ; first = false) {
+        const body = new FormData();
+        body.append('_token', form.elements._token.value);
+        if (restart && first) {
+            body.append('restart', '1');
+        }
+        const response = await fetch(form.dataset.downloadUrl, { method: 'POST', headers: { Accept: 'application/json' }, body });
+        if (!response.ok) {
+            throw await failure(response);
+        }
+        const payload = await response.json();
+        progress.textContent = payload.message;
+        if (payload.done) {
+            return payload.message;
+        }
+        if (payload.wait) {
+            await new Promise(resolve => setTimeout(resolve, payload.wait * 1000));
+        }
+    }
+}
+
+async function send(importing, restart = false) {
     const body = new FormData(form);
     for (const [sourceId, value] of choices) {
         body.append(`staff[${sourceId}]`, value);
     }
     importButton.hidden = true;
     previewButton.disabled = true;
-    fileInput.disabled = true;
-    const progress = element('p', { textContent: importing ? 'Importing records…' : 'Checking archive…' });
+    if (refreshButton) {
+        refreshButton.disabled = true;
+    }
+    if (fileInput) {
+        fileInput.disabled = true;
+    }
+    const progress = element('p', { textContent: importing ? 'Importing records…' : (api ? 'Checking the download…' : 'Checking archive…') });
     results.prepend(progress);
 
     try {
+        if (api && !importing && (!downloaded || restart)) {
+            progress.textContent = 'Connecting to WorkflowMax…';
+            downloadSummary = await download(restart, progress);
+            downloaded = true;
+            progress.textContent = 'Checking the download…';
+        }
         const response = await fetch(importing ? form.dataset.importUrl : form.action, {
             method: 'POST',
             headers: { Accept: 'application/json' },
             body,
         });
-        const payload = await response.json();
         if (!response.ok) {
-            throw new Error(Object.values(payload.errors ?? {})[0]?.[0] ?? payload.message ?? 'The request could not be completed. Refresh the page and try again.');
+            throw await failure(response);
         }
+        const payload = await response.json();
 
         if (importing) {
             window.location.assign(payload.redirect);
@@ -244,14 +294,16 @@ async function send(importing) {
             list.append(element('div', {}, element('dt', { textContent: label }), element('dd', { textContent: describe(payload.counts[table]) })));
         }
         const note = element('p', {
-            textContent: historical
+            textContent: api
+                ? `${downloadSummary} Existing records are matched and only empty fields are filled in. Time goes onto timesheets linked to the invoices that billed it: timesheets before the switch-over date are approved, later ones stay editable.`
+                : historical
                 ? 'Only matched entries are imported. Historical time stays outside payroll, billing and approved job budgets.'
                 : 'Existing records are matched and only empty fields are filled in. Historical time stays outside payroll, billing and approved job budgets.'
                     + (payload.deferred ? ` ${payload.deferred} unrecognised CSV files will be skipped.` : ''),
         });
         const staleNotice = element('p', { className: 'notice', hidden: true, textContent: 'Staff choices changed. Select “Update preview” to see the new counts before importing.' });
         staleNotice.dataset.stale = '';
-        results.replaceChildren(staleNotice, list, note);
+        results.replaceChildren(staleNotice, note, list);
 
         pending.clear();
         if (!historical && payload.staff?.length) {
@@ -284,7 +336,13 @@ async function send(importing) {
     } finally {
         progress.remove();
         previewButton.disabled = false;
-        fileInput.disabled = false;
+        if (refreshButton) {
+            refreshButton.disabled = false;
+            refreshButton.hidden = !downloaded;
+        }
+        if (fileInput) {
+            fileInput.disabled = false;
+        }
     }
 }
 
@@ -299,3 +357,6 @@ importButton.addEventListener('click', () => {
     }
     send(true);
 });
+
+refreshButton?.addEventListener('click', () => send(false, true));
+}
