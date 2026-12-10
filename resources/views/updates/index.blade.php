@@ -41,7 +41,7 @@
                 @if($state)
                     <form method="post" action="{{ route('updates.cancel') }}">@csrf<button class="button subdued">Discard prepared update</button></form>
                 @endif
-                <script src="{{ asset('updates.js') }}" defer></script>
+                <script src="{{ \App\Support\Asset::url('updates.js') }}" defer></script>
             @endif
         @endif
     </section>

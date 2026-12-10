@@ -67,6 +67,7 @@
 | "In-app updates support SQLite installations" | Use the command-line updater for MySQL or MariaDB. |
 | "The web server cannot write to the application folder and the folder that contains it" | The updater swaps folders and needs write access to both. |
 | Site stuck in maintenance mode after a command-line update | Follow [Recovering from a failed update](updates-and-backups.md#recovering-from-a-failed-update). |
+| Pages look broken or unstyled just after updating to v0.4.11 or earlier | The browser is still using the previous version's stylesheet or scripts. Reload with Ctrl+Shift+R (Cmd+Shift+R on a Mac) once. From v0.4.12 every stylesheet and script link carries a fingerprint of the file, so browsers fetch new copies by themselves after an update. |
 | Update page cannot reach GitHub | Check outbound HTTPS from the host. For a private repo, set `WORKFLOWCRAFT_RELEASE_TOKEN` and run `php artisan config:cache`. |
 
 ## Imports

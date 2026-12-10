@@ -26,7 +26,7 @@
             <button class="button subdued" disabled>Sign in with a passkey</button>
             <p data-passkey-status role="status"></p>
         </form>
-        <script src="{{ asset('passkeys.js') }}" defer></script>
+        <script src="{{ \App\Support\Asset::url('passkeys.js') }}" defer></script>
     </section>
 </div>
 @endsection

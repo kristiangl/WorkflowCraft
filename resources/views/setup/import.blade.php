@@ -33,7 +33,7 @@
             <div data-results aria-live="polite"></div>
         </form>
         <noscript><p>Enable JavaScript to preview and import the archive.</p></noscript>
-        <script src="{{ asset('workflowmax-import.js') }}" defer></script>
+        <script src="{{ \App\Support\Asset::url('workflowmax-import.js') }}" defer></script>
     @endif
 </section>
 

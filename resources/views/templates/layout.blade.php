@@ -97,5 +97,5 @@
         <iframe name="layout-preview" title="Invoice layout preview" src="about:blank"></iframe>
     </div>
 </div>
-<script src="{{ asset('layout-builder.js') }}" defer></script>
+<script src="{{ \App\Support\Asset::url('layout-builder.js') }}" defer></script>
 @endsection

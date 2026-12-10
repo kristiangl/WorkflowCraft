@@ -17,6 +17,6 @@
         </div>
         <div data-results aria-live="polite"></div>
     </form>
-    <script src="{{ asset('workflowmax-import.js') }}" defer></script>
+    <script src="{{ \App\Support\Asset::url('workflowmax-import.js') }}" defer></script>
 </section>
 @endsection

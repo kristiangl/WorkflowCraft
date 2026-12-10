@@ -71,5 +71,5 @@
         </form>
     </section>
 </div>
-<script src="{{ asset('passkeys.js') }}" defer></script>
+<script src="{{ \App\Support\Asset::url('passkeys.js') }}" defer></script>
 @endsection

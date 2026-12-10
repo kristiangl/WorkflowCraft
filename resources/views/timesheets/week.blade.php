@@ -156,5 +156,5 @@
         </section>
     @endif
 </div>
-<script src="{{ asset('timesheet-entry.js') }}" defer></script>
+<script src="{{ \App\Support\Asset::url('timesheet-entry.js') }}" defer></script>
 @endsection

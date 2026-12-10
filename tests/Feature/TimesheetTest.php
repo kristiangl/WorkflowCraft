@@ -92,6 +92,9 @@ class TimesheetTest extends TestCase
         $second->jobTasks()->create(['task_id' => Task::create(['name' => 'Drafting'])->id]);
 
         $page = $this->actingAs($staff)->get(route('timesheets.index'))->assertOk();
+        // Stylesheets and scripts carry a fingerprint of their contents, so an update never leaves a stale cached copy.
+        $page->assertSee('/workflow.css?v='.substr(md5_file(public_path('workflow.css')), 0, 12), false)
+            ->assertSee('/timesheet-entry.js?v='.substr(md5_file(public_path('timesheet-entry.js')), 0, 12), false);
         $page->assertSee('W-1 · Survey')->assertSee('<option value="leave"', false)->assertSee('data-job="'.$second->id.'"', false)->assertSee('Add time or leave');
 
         // Leave goes through the same form, can be booked later in the week, and shows on the timesheet.

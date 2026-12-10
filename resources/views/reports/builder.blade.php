@@ -86,5 +86,5 @@
     </div>
 </form>
 @if($report->exists)<form id="delete-report" method="post" action="{{ route('reports.destroy', $report) }}">@csrf @method('DELETE')</form>@endif
-<script src="{{ asset('report-builder.js') }}" defer></script>
+<script src="{{ \App\Support\Asset::url('report-builder.js') }}" defer></script>
 @endsection

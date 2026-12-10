@@ -64,5 +64,5 @@
     </table></div>
     {{ $rows->links('pagination') }}
 </section>
-<script src="{{ asset('columns.js') }}" defer></script>
+<script src="{{ \App\Support\Asset::url('columns.js') }}" defer></script>
 @endsection
