@@ -118,8 +118,8 @@ class TimesheetTest extends TestCase
         $assignment = $job->jobTasks()->create(['task_id' => Task::create(['name' => 'Site work'])->id]);
         $entry = ['job_id' => $job->id, 'job_task_id' => $assignment->id, 'entry_date' => '2026-11-27', 'hours' => '2'];
 
-        // Allowed by default, up to the end of the week shown.
-        $this->actingAs($staff)->get(route('timesheets.index'))->assertSee('data-time-max="2026-11-29"', false);
+        // Allowed by default, with no upper limit on the date.
+        $this->actingAs($staff)->get(route('timesheets.index'))->assertSee('data-time-max=""', false);
         $this->post(route('timesheets.store'), $entry)->assertSessionHasNoErrors();
         $this->get(route('timesheets.index', ['week' => '2026-11-30']))->assertDontSee('<option value="leave" selected', false);
 
@@ -128,5 +128,47 @@ class TimesheetTest extends TestCase
         $this->post(route('timesheets.store'), $entry)->assertSessionHasErrors('entry_date');
         $this->post(route('timesheets.store'), ['entry_date' => '2026-11-25'] + $entry)->assertSessionHasNoErrors();
         $this->assertDatabaseCount('timesheet_entries', 2);
+    }
+
+    public function test_entries_go_on_the_timesheet_for_their_date_and_periods_can_be_fortnightly(): void
+    {
+        $this->travelTo('2026-12-10 10:00:00');
+        $staff = User::factory()->create(['is_active' => true]);
+        $job = WorkJob::create(['client_id' => Client::create(['name' => 'Example client'])->id, 'job_number' => 'W-1', 'name' => 'Survey']);
+        $assignment = $job->jobTasks()->create(['task_id' => Task::create(['name' => 'Site work'])->id]);
+        $add = fn (string $date, string $viewing) => $this->post(route('timesheets.store'),
+            ['job_id' => $job->id, 'job_task_id' => $assignment->id, 'entry_date' => $date, 'hours' => '1', 'viewing' => $viewing]);
+
+        // From this week, add time to last week: it lands on last week's timesheet and the page stays put.
+        $this->actingAs($staff)->get(route('timesheets.index'))->assertSee('Weekly timesheet')->assertDontSee('min="2026-12-07"', false);
+        $add('2026-11-30', '2026-12-07')->assertRedirect(route('timesheets.index', ['week' => '2026-12-07']))->assertSessionHas('notice', 'Time saved for Mon 30 Nov 2026.');
+        $lastWeek = TimesheetWeek::sole();
+        $this->assertSame(['2026-11-30', 7], [$lastWeek->week_start->toDateString(), $lastWeek->days]);
+
+        // Fortnights counted from 7 Dec.
+        \App\Models\Organisation::whereKey(1)->update(['settings' => ['timesheet_period' => 'fortnightly', 'timesheet_anchor' => '2026-12-07']]);
+        $this->get(route('timesheets.index', ['week' => '2026-12-18']))->assertSee('Fortnightly timesheet')->assertSee('7 Dec – 20 Dec 2026')
+            ->assertSee('Next fortnight')->assertSee('datetime="2026-12-20"', false);
+        $add('2026-12-15', '2026-12-07')->assertSessionHas('notice', 'Time saved.');
+        $fortnight = TimesheetWeek::whereDate('week_start', '2026-12-07')->sole();
+        $this->assertSame(14, $fortnight->days);
+
+        // The fortnight before would overlap last week's timesheet, so it stops short of it.
+        $add('2026-11-24', '2026-12-07');
+        $short = TimesheetWeek::whereDate('week_start', '2026-11-23')->sole();
+        $this->assertSame(7, $short->days);
+        $this->get(route('timesheets.index', ['week' => '2026-11-25']))->assertSee('23 Nov – 29 Nov 2026')->assertSee('Weekly timesheet');
+        $this->get(route('timesheets.index', ['week' => '2026-12-02']))->assertSee('30 Nov – 6 Dec 2026');
+
+        // Changing an entry's date moves it to the timesheet for the new date.
+        $moving = $short->entries()->sole();
+        $this->put(route('timesheets.update', $moving), ['job_id' => $job->id, 'job_task_id' => $assignment->id, 'entry_date' => '2026-12-01', 'hours' => '1', 'viewing' => '2026-11-23'])
+            ->assertSessionHasNoErrors();
+        $this->assertSame($lastWeek->id, $moving->fresh()->timesheet_week_id);
+
+        // A submitted timesheet takes no more time.
+        $this->post(route('timesheets.submit', $fortnight))->assertSessionHas('notice', 'Timesheet submitted for review.');
+        $add('2026-12-09', '2026-11-30')->assertSessionHasErrors(['entry_date' => 'The timesheet for 7 Dec – 20 Dec 2026 has been submitted, so it can’t be changed. Choose another date, or ask a reviewer to reopen it.']);
+        $this->assertSame(1, $fortnight->entries()->count());
     }
 }

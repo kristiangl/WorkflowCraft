@@ -12,6 +12,7 @@ use App\Models\TimesheetWeek;
 use App\Services\Calendar\CalendarEvents;
 use App\Services\Calendar\EventMatcher;
 use App\Services\Payroll;
+use App\Services\Timesheets\TimesheetPeriod;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -24,10 +25,9 @@ class TimesheetController extends Controller
     {
         $this->active($request);
         $data = $request->validate(['week' => 'nullable|date_format:Y-m-d']);
-        $start = $this->monday($data['week'] ?? $this->today());
-        $sheet = TimesheetWeek::where('user_id', $request->user()->id)->whereDate('week_start', $start->toDateString())->first();
+        $period = TimesheetPeriod::for($request->user()->id, $data['week'] ?? $this->today());
 
-        return $this->page($sheet, $start);
+        return $this->page($period->sheet ? TimesheetWeek::find($period->sheet->id) : null, $period);
     }
 
     public function queue(Request $request)
@@ -45,7 +45,7 @@ class TimesheetController extends Controller
     {
         $this->manager($request);
 
-        return $this->page($sheet, $sheet->week_start, true)
+        return $this->page($sheet, TimesheetPeriod::ofSheet($sheet), true)
             ->with('canDecide', $sheet->user_id !== $request->user()->id || $request->user()->maySelfReview());
     }
 
@@ -59,7 +59,7 @@ class TimesheetController extends Controller
                 'hours' => 'required|numeric|decimal:0,2|between:0.01,24',
             ]));
 
-            return redirect()->route('timesheets.index', ['week' => $this->monday($leave->leave_date)->toDateString()])->with('notice', 'Leave requested.');
+            return redirect()->route('timesheets.index', ['week' => TimesheetPeriod::for($request->user()->id, substr((string) $leave->leave_date, 0, 10))->start->toDateString()])->with('notice', 'Leave requested.');
         }
         $data = $request->validate([
             'job_task_id' => ['required', 'integer', Rule::exists('job_tasks', 'id')],
@@ -68,6 +68,7 @@ class TimesheetController extends Controller
             'notes' => ['nullable', 'string', 'max:2000'],
             'calendar_event' => ['nullable', 'string', 'size:40', 'alpha_num'],
         ]);
+        $viewing = $request->validate(['viewing' => 'nullable|date_format:Y-m-d'])['viewing'] ?? null;
         if ($entry) {
             unset($data['calendar_event']);
         }
@@ -77,23 +78,24 @@ class TimesheetController extends Controller
             $data['hours'] = number_format(min(24, ceil(round((float) $data['hours'] * 60, 4) / $rounding) * $rounding / 60), 2, '.', '');
         }
         Organisation::assertUnlocked('wip_lock_date', $data['entry_date'], 'entry_date', 'Time entries dated');
-        $start = $this->monday($data['entry_date']);
         $user = $request->user();
 
-        DB::transaction(function () use ($user, $start, $data, $entry) {
+        DB::transaction(function () use ($user, $data, $entry) {
             Payroll::lockOrganisation();
             PayrollPeriod::checkDate($data['entry_date']);
             if ($entry) {
-                $sheet = $this->editable($entry->timesheet_week_id, $user->id);
-                $entry = $sheet->entries()->findOrFail($entry->id);
+                $current = $this->editable($entry->timesheet_week_id, $user->id);
+                $entry = $current->entries()->findOrFail($entry->id);
                 PayrollPeriod::checkDate($entry->entry_date->toDateString());
                 Organisation::assertUnlocked('wip_lock_date', $entry->entry_date->toDateString(), 'entry_date', 'Time entries dated');
-                if ($sheet->week_start->toDateString() !== $start->toDateString()) {
-                    throw ValidationException::withMessages(['entry_date' => 'Choose a date within the selected week.']);
-                }
-            } else {
-                $sheet = TimesheetWeek::firstOrCreate(['user_id' => $user->id, 'week_start' => $start->toDateString(), 'organisation_id' => Organisation::currentId()]);
-                $sheet = $this->editable($sheet->id, $user->id);
+            }
+            // Time goes on the timesheet that covers its date, whichever one is open on screen.
+            $period = TimesheetPeriod::for($user->id, $data['entry_date']);
+            $sheet = $period->sheet
+                ? TimesheetWeek::whereKey($period->sheet->id)->lockForUpdate()->firstOrFail()
+                : TimesheetWeek::firstOrCreate(['user_id' => $user->id, 'week_start' => $period->start->toDateString(), 'organisation_id' => Organisation::currentId()], ['days' => $period->days]);
+            if (! $sheet->isEditable()) {
+                throw ValidationException::withMessages(['entry_date' => 'The timesheet for '.$period->start->format('j M').' – '.$period->end()->format('j M Y').' has been '.$sheet->status.', so it can’t be changed. Choose another date, or ask a reviewer to reopen it.']);
             }
 
             if (! empty($data['calendar_event']) && TimesheetEntry::where('calendar_event', $data['calendar_event'])
@@ -123,13 +125,20 @@ class TimesheetController extends Controller
             }
 
             if ($entry) {
-                $entry->update($data);
+                $entry->fill($data)->forceFill(['timesheet_week_id' => $sheet->id])->save();
             } else {
                 $sheet->entries()->create($data + ['multiplier' => '1.00', 'multiply_billable' => false, 'is_ordinary' => true]);
             }
         }, 3);
 
-        return redirect()->route('timesheets.index', ['week' => $start->toDateString()])->with('notice', 'Time saved.');
+        // Stay on the timesheet that was open, and say where the time went if it was another one.
+        $shown = $viewing ? TimesheetPeriod::for($user->id, $viewing) : null;
+        if ($shown && ! $shown->contains($data['entry_date'])) {
+            return redirect()->route('timesheets.index', ['week' => $shown->start->toDateString()])
+                ->with('notice', 'Time saved for '.CarbonImmutable::parse($data['entry_date'])->format('D j M Y').'.');
+        }
+
+        return redirect()->route('timesheets.index', ['week' => TimesheetPeriod::for($user->id, $data['entry_date'])->start->toDateString()])->with('notice', 'Time saved.');
     }
 
     public function delete(Request $request, TimesheetEntry $entry)
@@ -155,12 +164,12 @@ class TimesheetController extends Controller
             Payroll::lockOrganisation();
             $locked = $this->editable($sheet->id, $request->user()->id);
             if (! $locked->entries()->exists()) {
-                throw ValidationException::withMessages(['week' => 'Add an entry before submitting this week.']);
+                throw ValidationException::withMessages(['week' => 'Add an entry before submitting this timesheet.']);
             }
             $locked->update(['status' => 'submitted', 'submitted_at' => now(), 'reviewed_by' => null, 'reviewed_at' => null, 'review_note' => null]);
         }, 3);
 
-        return redirect()->route('timesheets.index', ['week' => $sheet->week_start->toDateString()])->with('notice', 'Week submitted for review.');
+        return redirect()->route('timesheets.index', ['week' => $sheet->week_start->toDateString()])->with('notice', 'Timesheet submitted for review.');
     }
 
     public function adjust(Request $request, TimesheetWeek $sheet, TimesheetEntry $entry)
@@ -219,8 +228,9 @@ class TimesheetController extends Controller
         });
     }
 
-    private function page(?TimesheetWeek $sheet, CarbonImmutable $start, bool $review = false)
+    private function page(?TimesheetWeek $sheet, TimesheetPeriod $period, bool $review = false)
     {
+        $start = $period->start;
         $entries = $sheet?->entries()->with(['assignment.job', 'assignment.task'])->orderBy('entry_date')->orderBy('id')->get() ?? collect();
         $editable = ! $review && (! $sheet || $sheet->isEditable());
         $assignments = $editable ? JobTask::whereHas('job')->whereHas('task')->where(function ($query) use ($entries) {
@@ -229,22 +239,26 @@ class TimesheetController extends Controller
                 ->orWhereIn('id', $entries->pluck('job_task_id'));
         })->with(['job', 'task'])->get()->sortBy(fn ($assignment) => $assignment->job->job_number.' '.$assignment->task->name) : collect();
 
-        $calendar = $editable && auth()->user()->calendar_url ? $this->calendar($start, $assignments) : null;
+        $calendar = $editable && auth()->user()->calendar_url ? $this->calendar($period, $assignments) : null;
 
         $owner = $sheet?->user_id ?? auth()->id();
-        $week = [$start->toDateString(), $start->addDays(6)->toDateString()];
+        $week = [$start->toDateString(), $period->end()->toDateString()];
         $leave = LeaveRequest::where('user_id', $owner)->whereBetween('leave_date', $week)->orderBy('leave_date')->get();
         // Time brought in from WorkflowMax is part of the person's record, so it shows with their other time, read-only.
         $imported = HistoricalTimeEntry::where('user_id', $owner)->whereBetween('entry_date', $week)
             ->with(['assignment.job', 'assignment.task'])->orderBy('entry_date')->orderBy('id')->get();
 
-        return view('timesheets.week', compact('sheet', 'start', 'entries', 'imported', 'editable', 'review', 'assignments', 'leave', 'calendar') + ['today' => $this->today()]);
+        return view('timesheets.week', compact('sheet', 'start', 'period', 'entries', 'imported', 'editable', 'review', 'assignments', 'leave', 'calendar') + ['today' => $this->today()]);
     }
 
     /** The person's calendar events this week, each with a suggested job, task and notes, and whether it was added already. */
-    private function calendar(CarbonImmutable $start, $assignments): array
+    private function calendar(TimesheetPeriod $period, $assignments): array
     {
-        $result = app(CalendarEvents::class)->week(auth()->user(), $start, request()->boolean('refresh_calendar'));
+        $result = ['events' => [], 'error' => null];
+        for ($monday = $period->start; $monday->lte($period->end()); $monday = $monday->addWeek()) {
+            $week = app(CalendarEvents::class)->week(auth()->user(), $monday, request()->boolean('refresh_calendar'));
+            $result = ['events' => [...$result['events'], ...$week['events']], 'error' => $result['error'] ?? $week['error']];
+        }
         $open = $assignments->filter(fn (JobTask $assignment) => ! $assignment->is_complete && in_array($assignment->job->state, ['active', 'on_hold'], true));
         $matcher = new EventMatcher($open, request()->attributes->get('organisation_membership')?->default_task_id);
         $added = TimesheetEntry::whereIn('calendar_event', array_column($result['events'], 'key'))
@@ -263,11 +277,6 @@ class TimesheetController extends Controller
         abort_unless($sheet->isEditable(), 409, 'This week is locked.');
 
         return $sheet;
-    }
-
-    private function monday(string $date): CarbonImmutable
-    {
-        return CarbonImmutable::parse($date, Organisation::timezone())->startOfWeek(CarbonImmutable::MONDAY);
     }
 
     private function today(): string

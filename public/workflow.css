@@ -301,7 +301,9 @@ dd { margin: 6px 0 0; font-weight: 720; font-size: 14px; }
 .timesheet-summary strong { font-size: 18px; font-variant-numeric: tabular-nums; }
 .timesheet-summary time, .timesheet-summary span { font-size: 12px; color: var(--muted); }
 .timesheet-summary .timesheet-total { background: #e3f2ee; color: var(--action); }
-@media (max-width: 1080px) { .timesheet-summary { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+.timesheet-summary.fortnight { grid-template-columns: repeat(7, minmax(0, 1fr)); }
+.timesheet-summary.fortnight .timesheet-total { grid-column: 1 / -1; }
+@media (max-width: 1080px) { .timesheet-summary, .timesheet-summary.fortnight { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 @media (max-width: 380px) { .timesheet-summary { gap: 6px; } .timesheet-summary div { padding: 7px; } }
 
 .auth-qr { display: inline-block; padding: 12px; margin: 12px 0; border: 1px solid var(--line); border-radius: 12px; background: #fff; }

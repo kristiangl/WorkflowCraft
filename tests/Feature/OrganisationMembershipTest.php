@@ -66,7 +66,7 @@ class OrganisationMembershipTest extends TestCase
         $this->actingAs($user)->get(route('dashboard'))->assertOk()->assertDontSee('Other workspace job');
         $this->get(route('jobs.show', $job))->assertNotFound();
         $this->get(route('tasks.index'))->assertOk()->assertDontSee('Other task');
-        $this->get(route('timesheets.queue'))->assertOk()->assertSee('No submitted weeks to display.');
+        $this->get(route('timesheets.queue'))->assertOk()->assertSee('No submitted timesheets to display.');
     }
 
     public function test_existing_record_creation_paths_use_default_organisation(): void

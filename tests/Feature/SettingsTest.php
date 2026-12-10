@@ -36,6 +36,9 @@ class SettingsTest extends TestCase
         Organisation::whereKey(1)->update(['name' => 'Example studio']);
         $admin = User::factory()->create(['role' => 'admin']);
         $this->actingAs($admin)->put(route('settings.update'), $this->settings(['invoice_pad' => 11]))->assertSessionHasErrors('invoice_pad');
+        $this->put(route('settings.update'), $this->settings(['timesheet_period' => 'fortnightly', 'timesheet_anchor' => '2026-12-09']))->assertSessionHasErrors('timesheet_anchor');
+        $this->put(route('settings.update'), $this->settings(['timesheet_period' => 'fortnightly', 'timesheet_anchor' => '2026-12-07']))->assertSessionHasNoErrors();
+        $this->assertSame(['fortnightly', '2026-12-07'], [\App\Models\Organisation::find(1)->setting('timesheet_period'), \App\Models\Organisation::find(1)->setting('timesheet_anchor')]);
         $this->put(route('settings.update'), $this->settings())->assertRedirect(route('settings.edit'));
         $this->get(route('settings.edit'))->assertOk()->assertSee('EFT payments to');
         $this->assertSame('2027-01-20', Organisation::dueDateFor('2026-12-03'));

@@ -92,6 +92,15 @@
                 <option value="clock" @selected($v('time_format') === 'clock')>Hours and minutes, e.g. 1:30</option>
             </select></label>
         </div>
+        <div class="form-grid">
+            <label>Timesheet period <select name="timesheet_period">
+                <option value="weekly" @selected($v('timesheet_period') === 'weekly')>Weekly, Monday to Sunday</option>
+                <option value="fortnightly" @selected($v('timesheet_period') === 'fortnightly')>Fortnightly</option>
+            </select></label>
+            <label>Fortnights start on <input type="date" name="timesheet_anchor" value="{{ $v('timesheet_anchor') ?: now(\App\Models\Organisation::timezone())->startOfWeek(\Carbon\CarbonImmutable::MONDAY)->toDateString() }}">
+                <small>Any Monday that begins a fortnight, such as the start of a pay period. Used when timesheets are fortnightly.</small></label>
+        </div>
+        <p class="muted">Changing the period applies to timesheets started from now on. Existing timesheets keep their dates.</p>
         <input type="hidden" name="future_time" value="0">
         <label class="check"><input type="checkbox" name="future_time" value="1" @checked($v('future_time'))> Allow time entries on future dates, for example to plan the rest of the week or add calendar events ahead of time</label>
     </section>

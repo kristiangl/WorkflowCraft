@@ -20,7 +20,7 @@ class Organisation extends Model
         'job_auto' => false, 'job_prefix' => '', 'job_pad' => 0, 'job_next' => null,
         'payment_term_days' => 14, 'payment_term_rule' => 'after_invoice', 'payment_advice_heading' => 'How to pay',
         'timesheet_notes' => 'none', 'invoiced_job_state' => '', 'cost_markup' => 0,
-        'time_rounding' => 0, 'time_format' => 'decimal', 'future_time' => true,
+        'time_rounding' => 0, 'time_format' => 'decimal', 'future_time' => true, 'timesheet_period' => 'weekly', 'timesheet_anchor' => null,
         'wip_lock_date' => null, 'period_lock_date' => null, 'require_two_factor' => false,
         // Which layout invoice PDFs use: built_in (the standard layout), designed (the in-app layout builder) or word (the uploaded Word template).
         'invoice_pdf_layout' => 'built_in', 'soffice_path' => null, 'remember_days' => 30,

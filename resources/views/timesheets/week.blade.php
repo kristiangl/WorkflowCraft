@@ -5,20 +5,20 @@
 <div class="page-heading">
     <div>
         @if($review)<a class="text-link back" href="{{ route('timesheets.queue') }}">← Review queue</a>@endif
-        <h1>{{ $review ? $sheet->user->name : 'Weekly timesheet' }}</h1>
-        <p>{{ $start->format('j M') }} – {{ $start->addDays(6)->format('j M Y') }} @if($sheet || $imported->isEmpty())<span class="badge {{ $sheet?->status === 'approved' ? 'green' : 'neutral' }}">{{ ucfirst($sheet?->status ?? 'draft') }}</span>@endif</p>
+        <h1>{{ $review ? $sheet->user->name : ($period->days > 7 ? 'Fortnightly timesheet' : 'Weekly timesheet') }}</h1>
+        <p>{{ $start->format('j M') }} – {{ $period->end()->format('j M Y') }} @if($sheet || $imported->isEmpty())<span class="badge {{ $sheet?->status === 'approved' ? 'green' : 'neutral' }}">{{ ucfirst($sheet?->status ?? 'draft') }}</span>@endif</p>
     </div>
     @unless($review)
         <div class="actions">
-            <a class="button subdued" href="{{ route('timesheets.index', ['week' => $start->subWeek()->toDateString()]) }}">← Previous week</a>
-            <a class="button subdued" href="{{ route('timesheets.index', ['week' => $start->addWeek()->toDateString()]) }}">Next week →</a>
+            <a class="button subdued" href="{{ route('timesheets.index', ['week' => $start->subDay()->toDateString()]) }}">← Previous {{ $period->noun() }}</a>
+            <a class="button subdued" href="{{ route('timesheets.index', ['week' => $period->end()->addDay()->toDateString()]) }}">Next {{ $period->noun() }} →</a>
         </div>
     @endunless
 </div>
 @unless($review)@include('partials.timesheet-tabs')@endunless
 @if($sheet?->review_note)<p class="notice">{{ $sheet->review_note }}</p>@endif
-<section class="panel padded timesheet-summary" aria-label="Hours by day">
-    @foreach(range(0, 6) as $offset)
+<section class="panel padded timesheet-summary {{ $period->days > 7 ? 'fortnight' : '' }}" aria-label="Hours by day">
+    @foreach(range(0, $period->days - 1) as $offset)
         @php($day = $start->addDays($offset))
         <div><time datetime="{{ $day->toDateString() }}">{{ $day->format('D j') }}</time><strong>{{ number_format($entries->filter(fn ($entry) => $entry->entry_date->toDateString() === $day->toDateString())->sum('hours') + $imported->filter(fn ($entry) => $entry->entry_date->toDateString() === $day->toDateString())->sum('minutes') / 60, 2) }}</strong>@php($dayLeave = $leave->where('status', '!=', 'declined')->filter(fn ($request) => substr((string) $request->leave_date, 0, 10) === $day->toDateString())->sum('hours'))@if($dayLeave)<small>+ {{ number_format($dayLeave, 2) }} h leave</small>@endif</div>
     @endforeach
@@ -36,7 +36,7 @@
             <p class="muted">No timed events in your calendar this week.</p>
         @else
             <div class="calendar-days">
-                @foreach(range(0, 6) as $offset)
+                @foreach(range(0, $period->days - 1) as $offset)
                     @php($day = $start->addDays($offset)->toDateString())
                     @php($dayEvents = array_filter($calendar['events'], fn ($event) => $event['date'] === $day))
                     <div class="calendar-day">
@@ -96,7 +96,7 @@
                 @endif
             </details>
         @empty
-            <p>No time recorded this week.</p>
+            <p>No time recorded this {{ $period->noun() }}.</p>
         @endforelse
         @if($leave->isNotEmpty())
             <h3 class="subheading">Leave</h3>
@@ -113,7 +113,7 @@
         @if($editable && $entries->isNotEmpty())
             <form class="form-stack" method="post" action="{{ route('timesheets.submit', $sheet) }}">
                 @csrf
-                <div><button class="button primary">Submit week for review</button></div>
+                <div><button class="button primary">Submit {{ $period->noun() }} for review</button></div>
             </form>
         @endif
     </section>

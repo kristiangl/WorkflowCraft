@@ -56,6 +56,8 @@ class SettingsController extends Controller
             'time_rounding' => 'required|in:0,5,6,10,15,20,30',
             'time_format' => 'required|in:decimal,clock',
             'future_time' => 'sometimes|boolean',
+            'timesheet_period' => 'sometimes|in:weekly,fortnightly',
+            'timesheet_anchor' => 'nullable|required_if:timesheet_period,fortnightly|date_format:Y-m-d',
             'wip_lock_date' => 'nullable|date_format:Y-m-d',
             'period_lock_date' => 'nullable|date_format:Y-m-d',
             'require_two_factor' => 'required|boolean',
@@ -69,6 +71,9 @@ class SettingsController extends Controller
         // The LibreOffice path is for the whole installation and runs a program, so only the main organisation's
         // admins set it, and only to a program that identifies itself as LibreOffice.
         unset($data['soffice_path'], $data['remember_days']);
+        if (! empty($data['timesheet_anchor']) && ! \Carbon\CarbonImmutable::parse($data['timesheet_anchor'])->isMonday()) {
+            throw \Illuminate\Validation\ValidationException::withMessages(['timesheet_anchor' => 'Choose a Monday for the first day of a fortnight.']);
+        }
         $wallboardPassword = $data['wallboard_password'] ?? null;
         unset($data['wallboard_password']);
         if (($data['wallboard_enabled'] ?? false) && ! $wallboardPassword && ! $organisation->setting('wallboard_password')) {

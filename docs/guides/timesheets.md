@@ -1,13 +1,13 @@
 # Timesheets
 
-Time is logged on a Monday to Sunday week. Each entry is against a job task, so billing and budgets follow automatically.
+Time is logged on a timesheet that covers a Monday-to-Sunday week, or a fortnight if an administrator has chosen fortnightly timesheets. Each entry is against a job task, so billing and budgets follow automatically.
 
 ## Logging time
 
-1. Open **Timesheets → My timesheet**. Use **← Previous week** and **Next week →** to move between weeks.
+1. Open **Timesheets → My timesheet**. Use the previous and next buttons to move between weeks (or fortnights).
 2. In the entry form, choose a **job**, then one of that job's **tasks**.
-3. Enter the date, hours and an optional note, then save.
-4. When the week is complete, check the daily totals and choose **Submit week for review**.
+3. Enter the date, hours and an optional note, then save. The date doesn't have to be in the timesheet on screen: the entry goes on the timesheet that covers its date, and you stay where you are with a note of the date it was saved for. Changing an existing entry's date moves it the same way.
+4. When the timesheet is complete, check the daily totals and choose **Submit week for review** (or **Submit fortnight for review**).
 
 Rules enforced when you save:
 
@@ -16,7 +16,14 @@ Rules enforced when you save:
 - The job must be Active or On hold, and the task not marked complete. You can still edit an existing entry on a job that has since closed, as long as you keep the same task.
 - If the organisation rounds time (**Settings → General → Time**), hours are rounded **up** to the chosen unit: 5, 6, 10, 15, 20 or 30 minutes.
 - Dates on or before the organisation's WIP lock date, or inside a locked payroll period, cannot be added, changed or deleted.
-- A week needs at least one entry before it can be submitted.
+- A timesheet needs at least one entry before it can be submitted.
+- An entry can't be added to, or moved into, a timesheet that has been submitted or approved. Choose another date, or ask a reviewer to return or reopen it.
+
+## Weekly or fortnightly
+
+An administrator chooses the period under **Settings → General → Time**: **Weekly, Monday to Sunday** (the default) or **Fortnightly**, with **Fortnights start on** set to any Monday that begins a fortnight, such as the start of a pay period.
+
+Each timesheet keeps the dates it was started with. Changing the setting only affects timesheets started afterwards, and a new fortnight that would overlap an existing weekly timesheet is shortened to the week that's free, so nothing is split or doubled up.
 
 You can log **leave** from the same form. See [Leave and payroll](leave-and-payroll.md#requesting-leave).
 

@@ -15,11 +15,11 @@
         </nav>
     </div>
     <div class="table-wrap">
-        <table><thead><tr><th scope="col">Staff member</th><th scope="col">Week starting</th><th scope="col">Hours</th><th scope="col">Review</th></tr></thead><tbody>
+        <table><thead><tr><th scope="col">Staff member</th><th scope="col">Period</th><th scope="col">Hours</th><th scope="col">Review</th></tr></thead><tbody>
         @forelse($sheets as $sheet)
-            <tr><td>{{ $sheet->user->name }}</td><td>{{ $sheet->week_start->format('j M Y') }}</td><td>{{ number_format($sheet->entries_sum_hours, 2) }}</td><td><a class="text-link" href="{{ route('timesheets.review', $sheet) }}">Open week →</a></td></tr>
+            <tr><td>{{ $sheet->user->name }}</td><td>{{ $sheet->week_start->format('j M') }} – {{ $sheet->weekEnd()->format('j M Y') }}</td><td>{{ number_format($sheet->entries_sum_hours, 2) }}</td><td><a class="text-link" href="{{ route('timesheets.review', $sheet) }}">Open timesheet →</a></td></tr>
         @empty
-            <tr><td colspan="4"><div class="empty">No {{ $status }} weeks to display.</div></td></tr>
+            <tr><td colspan="4"><div class="empty">No {{ $status }} timesheets to display.</div></td></tr>
         @endforelse
         </tbody></table>
     </div>

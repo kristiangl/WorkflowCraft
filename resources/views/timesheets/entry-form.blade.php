@@ -1,10 +1,12 @@
 @php($retain = (string) old('entry_form', 'none') === (string) ($entry?->id ?? 'new'))
 @php($selectedTask = $retain ? old('job_task_id') : $entry?->job_task_id)
-@php($timeMax = \App\Models\Organisation::option('future_time') ? $start->addDays(6)->toDateString() : min($today, $start->addDays(6)->toDateString()))
-@php($selectedJob = $retain ? old('job_id') : ($entry?->assignment?->work_job_id ?? ($start->toDateString() > $timeMax ? 'leave' : '')))
+@php($future = (bool) \App\Models\Organisation::option('future_time'))
+@php($timeMax = $future ? '' : $today)
+@php($selectedJob = $retain ? old('job_id') : ($entry?->assignment?->work_job_id ?? (! $future && $start->toDateString() > $today ? 'leave' : '')))
 @php($open = fn ($assignment) => ! $assignment->is_complete && in_array($assignment->job->state, ['active', 'on_hold'], true))
 <form class="form-stack" method="post" action="{{ $entry ? route('timesheets.update', $entry) : route('timesheets.store') }}" data-entry-form
-    data-time-max="{{ $timeMax }}" data-week-end="{{ $start->addDays(6)->toDateString() }}">
+    data-time-max="{{ $timeMax }}">
+    <input type="hidden" name="viewing" value="{{ $start->toDateString() }}">
     @csrf
     @if($entry) @method('PUT') @endif
     <input type="hidden" name="entry_form" value="{{ $entry?->id ?? 'new' }}">
@@ -38,7 +40,7 @@
         @endunless
     </div>
     <div class="form-grid">
-        <label>Date <input type="date" name="entry_date" min="{{ $start->toDateString() }}" max="{{ $timeMax }}" value="{{ $retain ? old('entry_date') : ($entry?->entry_date->toDateString() ?? max($start->toDateString(), min($today, $start->addDays(6)->toDateString()))) }}" required></label>
+        <label>Date <input type="date" name="entry_date" @if($timeMax) max="{{ $timeMax }}" @endif value="{{ $retain ? old('entry_date') : ($entry?->entry_date->toDateString() ?? max($start->toDateString(), min($today, $period->end()->toDateString()))) }}" required></label>
         <label>Hours <input type="number" name="hours" step="0.01" min="0.01" max="24" value="{{ $retain ? old('hours') : $entry?->hours }}" required></label>
     </div>
     <label data-time-only>Notes <textarea name="notes" maxlength="2000" rows="2" placeholder="Mention overtime or penalty rates here for your reviewer">{{ $retain ? old('notes') : $entry?->notes }}</textarea></label>
