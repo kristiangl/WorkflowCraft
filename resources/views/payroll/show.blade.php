@@ -13,11 +13,15 @@
         @if($period->locked_at) · paid {{ $period->paidOn()->format('j M Y') }} @endif
         <span class="badge {{ $period->locked_at ? 'green' : 'neutral' }}">{{ $period->locked_at ? 'Finalised' : 'Open' }}</span></p></div>
     @if($period->locked_at)
-        <div class="actions">@foreach(['csv' => 'CSV', 'pdf' => 'PDF', 'docx' => 'Word'] as $format => $label)<a class="button subdued" href="{{ route('payroll.export', [$period, $format]) }}">Summary {{ $label }}</a>@endforeach</div>
+        <div class="actions">@foreach(['csv' => 'CSV', 'pdf' => 'PDF', 'docx' => 'Word'] as $format => $label)<a class="button subdued" href="{{ route('payroll.export', [$period, $format]) }}">Summary {{ $label }}</a>@endforeach
+            <form method="post" action="{{ route('payroll.reopen', $period) }}" onsubmit="return confirm('Reopen this pay run? Its payslips and leave postings are removed and its time becomes unpaid, so you can correct it and finalise it again.')">@csrf<button class="button subdued">Reopen pay run</button></form></div>
+    @else
+        <div class="actions"><form method="post" action="{{ route('payroll.destroy', $period) }}" onsubmit="return confirm('Delete this pay run? Nothing has been paid by it.')">@csrf @method('DELETE')<button class="button subdued">Delete pay run</button></form></div>
     @endif
 </div>
 
 @if($period->locked_at)
+@if($errors->has('period'))<div class="errors" role="alert"><p>{{ $errors->first('period') }}</p></div>@endif
 <section class="panel">
     <div class="panel-heading"><h2>Payroll summary</h2></div>
     <div class="table-wrap">
@@ -42,7 +46,8 @@
     @csrf
     <section class="panel padded form-panel">
         <h2>Before you finalise</h2>
-        <p>This run pays all approved time and leave dated up to {{ $date($period->end_date) }} that no earlier run has paid, from {{ $date($draft['from']) }} on. Time approved later, or added for an earlier date, is paid in the next run as back pay.</p>
+        <p>This run pays approved time and leave dated up to {{ $date($period->end_date) }} that no other run has paid, from {{ $date($draft['from']) }} on. Time approved later, or added for an earlier date, is paid in the next run as back pay.</p>
+        <p>Untick anyone you don’t want to pay yet. Their time stays unpaid and is picked up by a later run, which can cover the same dates.</p>
         @if($draft['waiting'])
             <div class="notice" role="status">
                 <p><strong>Waiting for approval, so not in this run:</strong></p>
@@ -57,9 +62,11 @@
     <section class="panel">
         <div class="panel-heading"><h2>Pay preview</h2></div>
         <div class="table-wrap">
-            <table><thead><tr><th scope="col">Staff</th><th scope="col">Hours</th><th scope="col">Gross</th><th scope="col">Tax to withhold</th><th scope="col">Super</th><th scope="col">Leave accrued</th></tr></thead><tbody>
+            <table><thead><tr><th scope="col">Pay</th><th scope="col">Staff</th><th scope="col">Hours</th><th scope="col">Gross</th><th scope="col">Tax to withhold</th><th scope="col">Super</th><th scope="col">Leave accrued</th></tr></thead><tbody>
             @forelse($draft['lines'] as $line)
                 <tr>
+                    <td><label><span class="sr-only">Pay {{ $line['staff_name'] }} in this run</span>
+                        <input type="checkbox" name="pay[]" value="{{ $line['user_id'] }}" @checked(in_array((string) $line['user_id'], old('pay', array_map('strval', array_keys($draft['lines']))), true))></label></td>
                     <td><strong>{{ $line['staff_name'] }}</strong>
                         @foreach($line['earnings'] as $earning)<br><small class="muted">{{ $earning['label'] }}: {{ $hours($earning['hours']) }} × ${{ number_format((float) $earning['rate'], 2) }}</small>@endforeach
                         @if($line['problem'])<br><small class="errors">{{ $line['problem'] }}</small>@endif</td>
@@ -71,11 +78,11 @@
                     <td>{{ $money($line['super_amount']) }} <small class="muted">{{ rtrim(rtrim($line['super_rate'], '0'), '.') }}%</small></td>
                     <td>{{ $hours($line['leave']['annual']['accrued']) }} annual<br>{{ $hours($line['leave']['personal']['accrued']) }} personal</td>
                 </tr>
-            @empty <tr><td colspan="6"><div class="empty">Nothing approved is waiting to be paid.</div></td></tr> @endforelse
+            @empty <tr><td colspan="7"><div class="empty">Nothing approved is waiting to be paid.</div></td></tr> @endforelse
             </tbody></table>
         </div>
         <div class="padded">
-            <p class="muted">Tax is worked out from the ATO’s withholding formulas using each person’s pay details. Check it, change it if needed, then finalise. Net pay is gross less the tax entered here. Finalising creates the payslips and posts leave; it can’t be undone.</p>
+            <p class="muted">Tax is worked out from the ATO’s withholding formulas using each person’s pay details. Check it, change it if needed, then finalise. Net pay is gross less the tax entered here. Finalising creates the payslips and posts leave. If something’s wrong, reopen the run to undo it.</p>
             <button class="button primary" @disabled(! $draft['lines'])>Finalise pay run</button>
         </div>
     </section>

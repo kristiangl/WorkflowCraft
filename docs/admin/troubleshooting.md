@@ -55,7 +55,6 @@
 | --- | --- |
 | "Resolve all pending time and leave before locking this period." | Some time in the period is not approved, or some leave is still submitted. |
 | "Set a leave entitlement effective on or before … for …" | That person has qualifying hours before their first entitlement date. Add an entitlement with an earlier effective date. |
-| "Payroll periods cannot overlap." | Choose dates that do not intersect an existing period. |
 | Cannot export payroll | Exports are available only after the period is locked. |
 
 ## Updates

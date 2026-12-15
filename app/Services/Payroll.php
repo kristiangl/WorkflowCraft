@@ -19,9 +19,11 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 /**
- * Pay runs. A run pays every approved time entry and approved leave request that no run has paid yet, dated up to the
- * end of its period, so time approved late or added afterwards is paid as back pay in the next run rather than lost.
- * Time before the first pay period (or the WorkflowMax switch-over date) was paid elsewhere and is never picked up.
+ * Pay runs. A run pays approved time entries and approved leave requests that no run has paid yet, dated up to the end
+ * of its period, so time approved late or added afterwards is paid as back pay in a later run rather than lost. Like
+ * invoices and unbilled time, nothing is paid twice, so runs can overlap: a run can pay some people now and leave
+ * others for a run of their own. Time before the first pay period (or the WorkflowMax switch-over date) was paid
+ * elsewhere and is never picked up. A finalised run can be reopened, which makes its time and leave unpaid again.
  */
 class Payroll
 {
@@ -94,15 +96,24 @@ class Payroll
         return ['lines' => $lines, 'waiting' => $waiting, 'from' => $from];
     }
 
-    /** @param array<int|string, string|null> $taxOverrides */
-    public function lock(PayrollPeriod $period, User $operator, string $paymentDate, array $taxOverrides = []): void
+    /**
+     * @param  array<int|string, string|null>  $taxOverrides
+     * @param  list<int>|null  $only  the people to pay in this run; everyone else's time stays unpaid for a later run
+     */
+    public function lock(PayrollPeriod $period, User $operator, string $paymentDate, array $taxOverrides = [], ?array $only = null): void
     {
-        DB::transaction(function () use ($period, $operator, $paymentDate, $taxOverrides) {
+        DB::transaction(function () use ($period, $operator, $paymentDate, $taxOverrides, $only) {
             self::lockOrganisation();
             $period = PayrollPeriod::whereKey($period->id)->lockForUpdate()->firstOrFail();
             abort_if($period->locked_at, 409, 'This period is already locked.');
 
             $draft = $this->draft($period, $paymentDate, $taxOverrides);
+            if ($only !== null) {
+                $draft['lines'] = array_filter($draft['lines'], fn ($line) => in_array($line['user_id'], $only, true));
+            }
+            if (! $draft['lines']) {
+                throw ValidationException::withMessages(['period' => 'Choose at least one person to pay.']);
+            }
             foreach ($draft['lines'] as $line) {
                 if ($line['problem']) {
                     throw ValidationException::withMessages(['period' => $line['problem']]);
@@ -126,6 +137,35 @@ class Payroll
             }
 
             $period->update(['locked_at' => now(), 'locked_by' => $operator->id, 'payment_date' => $paymentDate]);
+        }, 3);
+    }
+
+    /**
+     * Undo a finalised run: its payslips and leave postings are removed and its time and leave become unpaid, ready to be
+     * paid again. A later run that paid any of the same people has to be reopened first, since its leave balances and
+     * year-to-date figures were worked out on top of this one.
+     */
+    public function reopen(PayrollPeriod $period): void
+    {
+        DB::transaction(function () use ($period) {
+            self::lockOrganisation();
+            $period = PayrollPeriod::whereKey($period->id)->lockForUpdate()->firstOrFail();
+            abort_unless($period->locked_at, 409, 'This pay run isn’t finalised.');
+
+            $people = $period->lines()->pluck('user_id');
+            $later = PayrollPeriod::whereKeyNot($period->id)->whereNotNull('locked_at')->where('locked_at', '>=', $period->locked_at)
+                ->whereHas('lines', fn ($query) => $query->whereIn('user_id', $people))->orderBy('locked_at')->get()
+                ->filter(fn ($other) => $other->locked_at > $period->locked_at || $other->id > $period->id);
+            if ($later->isNotEmpty()) {
+                $run = $later->first();
+                throw ValidationException::withMessages(['period' => 'The pay run for '.$run->label().' was finalised later and pays some of the same people. Reopen it first.']);
+            }
+
+            LeaveLedgerEntry::where('payroll_period_id', $period->id)->delete();
+            TimesheetEntry::where('payroll_period_id', $period->id)->update(['payroll_period_id' => null]);
+            LeaveRequest::where('payroll_period_id', $period->id)->update(['payroll_period_id' => null]);
+            $period->lines()->delete();
+            $period->update(['locked_at' => null, 'locked_by' => null]);
         }, 3);
     }
 
