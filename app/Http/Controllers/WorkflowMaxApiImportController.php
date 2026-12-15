@@ -24,9 +24,9 @@ class WorkflowMaxApiImportController extends Controller
         $download = $this->downloader($request);
         @set_time_limit(WorkflowMaxDownload::BUDGET + 150);
         try {
-            return response()->json($download->step($request->boolean('restart')));
+            return response()->json($download->step($request->boolean('restart'), fresh: $request->boolean('fresh')));
         } catch (WorkflowMaxApiException $exception) {
-            throw ValidationException::withMessages(['workflowmax' => $exception->getMessage().' Select Preview import to carry on from where it stopped.']);
+            throw ValidationException::withMessages(['workflowmax' => $exception->getMessage().' Try again to carry on from where it stopped.']);
         }
     }
 
@@ -68,13 +68,18 @@ class WorkflowMaxApiImportController extends Controller
 
         $request->session()->forget('workflowmax_api_preview');
         $download->forget();
+        WorkflowMaxConnection::first()?->forceFill(['synced_at' => now()])->save();
         app(ImportedTimeCutover::class)->apply();
         $time = $result['counts']['time'] ?? [];
         $placed = ($time['created'] ?? 0) + ($time['moved'] ?? 0);
         $billed = $result['counts']['time_invoiced']['created'] ?? 0;
-        $created = array_sum(array_map(fn ($outcomes) => $outcomes['created'] ?? 0, array_diff_key($result['counts'], array_flip(['time', 'time_invoiced', 'timesheets']))));
-        $request->session()->flash('notice', 'WorkflowMax import finished: '.number_format($created).' new records, and '.number_format($placed).' time entries on timesheets'
-            .($billed ? ', '.number_format($billed).' of them linked to their invoices' : '').'.');
+        $records = array_diff_key($result['counts'], array_flip(['time', 'time_invoiced', 'timesheets']));
+        $total = fn (array $counts, string $outcome) => array_sum(array_map(fn ($outcomes) => $outcomes[$outcome] ?? 0, $counts));
+        $created = $total($records, 'created');
+        $updated = $total($records, 'updated') + ($time['updated'] ?? 0);
+        $removed = $total($records, 'removed') + ($time['removed'] ?? 0);
+        $request->session()->flash('notice', 'WorkflowMax sync finished: '.number_format($created).' new records, '.number_format($placed).' new time entries'
+            .($billed ? ' ('.number_format($billed).' linked to invoices)' : '').', '.number_format($updated).' updated and '.number_format($removed).' removed.');
 
         return response()->json(['redirect' => route('setup.import-page')]);
     }

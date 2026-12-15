@@ -25,16 +25,23 @@
             <form method="post" action="{{ route('setup.workflowmax.connect') }}">@csrf<button class="button subdued">Reconnect</button></form>
             <form method="post" action="{{ route('setup.workflowmax.disconnect') }}" onsubmit="return confirm('Disconnect WorkflowMax and remove its app details?')">@csrf @method('DELETE')<button class="button subdued">Disconnect</button></form>
         </div>
+        @if($connection->synced_at)
+        <h3>Resync from WorkflowMax</h3>
+        <p>Last synced {{ $connection->synced_at->timezone(\App\Models\Organisation::timezone())->format('j M Y, g:i a') }}. While you’re still working in WorkflowMax, resync to bring in what’s new or changed there: new staff, clients, jobs, invoices, payments and time are added, and records brought in from WorkflowMax take its current values.</p>
+        <p>Time changed or deleted in WorkflowMax is changed or removed here too, unless it has been paid, falls in a locked period, was invoiced here or is on a timesheet that’s been submitted. Draft invoices pick up their new lines; approved ones keep theirs and only their status, dates and payments follow WorkflowMax.</p>
+        <p class="muted">The resync downloads everything again at WorkflowMax’s limit of 60 requests a minute, so it can take a few minutes. Keep this page open until the preview appears; nothing changes until you apply it.</p>
+        @else
         <h3>Import from WorkflowMax</h3>
         <p>Brings in staff, clients, contacts, jobs, tasks, invoices, payments, costs and every time entry. Records already here, including anything from an earlier export, are matched and only empty fields are filled in.</p>
         <p>Time goes onto people’s timesheets as normal entries, linked to the invoices that billed it, so it can be edited and is never billed twice. Timesheets for periods before the <a class="text-link" href="#switch-over">switch-over date</a> (or before today, if there isn’t one) are approved. Time already imported as history moves onto them.</p>
         <p class="muted">The download runs at WorkflowMax’s limit of 60 requests a minute, so a long history can take a few minutes. Keep this page open until the preview appears.</p>
-        <form class="form-stack" method="post" action="{{ route('setup.workflowmax.preview') }}" data-import-form data-import-mode="api"
+        @endif
+        <form class="form-stack" method="post" action="{{ route('setup.workflowmax.preview') }}" data-import-form data-import-mode="api" @if($connection->synced_at) data-fresh="1" @endif
             data-import-url="{{ route('setup.workflowmax.import') }}" data-download-url="{{ route('setup.workflowmax.download') }}">
             @csrf
             <div class="actions">
-                <button class="button subdued" type="submit">Preview import</button>
-                <button class="button primary" type="button" data-confirm hidden>Import records</button>
+                <button class="button {{ $connection->synced_at ? 'primary' : 'subdued' }}" type="submit">{{ $connection->synced_at ? 'Resync from WorkflowMax' : 'Preview import' }}</button>
+                <button class="button primary" type="button" data-confirm hidden>{{ $connection->synced_at ? 'Apply changes' : 'Import records' }}</button>
                 <button class="button subdued" type="button" data-refresh hidden>Download again</button>
             </div>
             <div data-results aria-live="polite"></div>
