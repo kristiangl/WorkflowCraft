@@ -19,7 +19,7 @@ class WorkflowMaxConnection extends Model
     {
         return [
             'client_secret' => 'encrypted', 'access_token' => 'encrypted', 'refresh_token' => 'encrypted',
-            'expires_at' => 'immutable_datetime', 'refresh_expires_at' => 'immutable_datetime', 'connected_at' => 'immutable_datetime',
+            'expires_at' => 'immutable_datetime', 'refresh_expires_at' => 'immutable_datetime', 'connected_at' => 'immutable_datetime', 'synced_at' => 'immutable_datetime',
         ];
     }
 

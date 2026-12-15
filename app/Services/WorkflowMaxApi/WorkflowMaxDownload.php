@@ -63,8 +63,11 @@ class WorkflowMaxDownload
         Storage::disk('local')->delete($this->path());
     }
 
-    /** @return array{done: bool, message: string, wait: int} */
-    public function step(bool $restart = false, float $budget = self::BUDGET): array
+    /**
+     * @param  bool  $fresh  start again if the saved download has finished, but carry on one that stopped part way
+     * @return array{done: bool, message: string, wait: int}
+     */
+    public function step(bool $restart = false, float $budget = self::BUDGET, bool $fresh = false): array
     {
         $lock = Cache::lock('workflowmax-download:'.$this->connection->organisation_id, (int) $budget + 120);
         if (! $lock->get()) {
@@ -73,7 +76,7 @@ class WorkflowMaxDownload
 
         try {
             $state = $restart ? null : $this->state();
-            if ($state && ! empty($state['finished_at']) && $this->finished()) {
+            if ($state && ! empty($state['finished_at']) && $this->finished() && ! $fresh) {
                 return ['done' => true, 'message' => $this->summary($state), 'wait' => 0];
             }
             if (! $state || ! empty($state['finished_at'])) {

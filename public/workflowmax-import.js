@@ -20,7 +20,9 @@ if (api) {
     delete labels.custom_fields;
     delete labels.custom_values;
 }
-const outcomes = { created: 'new', moved: 'moved from history', updated: 'filled in', matched: 'already here', history: 'kept as history', skipped: 'skipped' };
+const outcomes = {
+    created: 'new', moved: 'moved from history', updated: api ? 'updated' : 'filled in', matched: 'already here', removed: 'removed', history: 'kept as history', skipped: 'skipped',
+};
 let downloaded = false;
 let downloadSummary = '';
 const statuses = {
@@ -235,6 +237,9 @@ async function download(restart, progress) {
         body.append('_token', form.elements._token.value);
         if (restart && first) {
             body.append('restart', '1');
+        } else if (first && form.dataset.fresh) {
+            // A resync starts from fresh data, but carries on a download that stopped part way.
+            body.append('fresh', '1');
         }
         const response = await fetch(form.dataset.downloadUrl, { method: 'POST', headers: { Accept: 'application/json' }, body });
         if (!response.ok) {
@@ -295,7 +300,7 @@ async function send(importing, restart = false) {
         }
         const note = element('p', {
             textContent: api
-                ? `${downloadSummary} Existing records are matched and only empty fields are filled in. Time goes onto timesheets linked to the invoices that billed it: timesheets before the switch-over date are approved, later ones stay editable.`
+                ? `${downloadSummary} Records brought in from WorkflowMax before take its current values; other existing records are matched and only empty fields are filled in. Time goes onto timesheets linked to the invoices that billed it: timesheets before the switch-over date are approved, later ones stay editable. Nothing changes until you select “${importButton.textContent}”.`
                 : historical
                 ? 'Only matched entries are imported. Historical time stays outside payroll, billing and approved job budgets.'
                 : 'Existing records are matched and only empty fields are filled in. Historical time stays outside payroll, billing and approved job budgets.'
