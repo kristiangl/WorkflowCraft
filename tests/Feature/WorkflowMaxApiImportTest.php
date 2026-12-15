@@ -87,18 +87,9 @@ class WorkflowMaxApiImportTest extends TestCase
         ];
     }
 
-    private ?array $api = null;
-
-    /** Later calls change what the fake WorkflowMax returns, as if it had been edited there. */
     private function fakeApi(array $data, bool $wip = true): void
     {
-        $registered = $this->api !== null;
-        $this->api = $data;
-        if ($registered) {
-            return;
-        }
-        Http::fake([WorkflowMaxClient::API_URL.'*' => function (Request $request) use ($wip) {
-            $data = $this->api;
+        Http::fake([WorkflowMaxClient::API_URL.'*' => function (Request $request) use ($data, $wip) {
             $url = parse_url($request->url());
             parse_str($url['query'] ?? '', $query);
             $path = substr($url['path'], strlen('/v2/'));
@@ -198,76 +189,5 @@ class WorkflowMaxApiImportTest extends TestCase
         $this->assertDatabaseCount('historical_time_entries', 0);
         $this->assertSame('approved', TimesheetEntry::where('import_source', 'ts2')->sole()->week->status);
         $this->assertSame(2, TimesheetWeek::count());
-    }
-
-    public function test_a_resync_pulls_new_work_and_follows_workflowmax_where_nothing_was_changed_here(): void
-    {
-        $data = $this->data();
-        $data['invoices'][] = [
-            'uuid' => 'i2', 'invoiceNumber' => '', 'status' => 'draft', 'clientUUID' => 'cl1', 'date' => '2025-04-01T00:00:00', 'dueDate' => '2025-04-15T00:00:00',
-            'mode' => 'actual', 'amountExTax' => 150, 'amountIncTax' => 165, 'amountPaid' => 0,
-            'jobs' => [['uuid' => 'j1', 'tasks' => [['uuid' => 'it2', 'taskUUID' => 't1', 'jobTaskUUID' => 'jt1', 'name' => 'Design', 'time' => 60, 'billableRate' => 150, 'amount' => 150, 'tax' => [['taxRate' => 10]]]]]],
-            'payments' => [],
-        ];
-        $data['invoices'][0]['amountPaid'] = 200;
-        $data['invoices'][0]['payments'] = [['date' => '2025-03-10T00:00:00', 'amount' => 200, 'reference' => 'EFT']];
-        $this->fakeApi($data);
-        $this->actingAs($this->admin);
-        $this->get(route('setup.import-page'))->assertDontSee('data-resync', false);
-        $this->download();
-        $this->postJson(route('setup.workflowmax.preview'), ['staff' => ['s9' => 'skip']])->assertOk();
-        $this->postJson(route('setup.workflowmax.import'), ['staff' => ['s9' => 'skip']])->assertOk();
-        $this->assertNotNull(WorkflowMaxConnection::sole()->last_synced_at);
-        $this->get(route('setup.import-page'))->assertSee('data-resync', false)->assertSee('Last synced');
-        $this->assertSame('approved', Invoice::where('reference', 'INV-0001')->sole()->status);
-        $draft = Invoice::where('status', 'draft')->sole();
-
-        // Meanwhile in WorkflowMax: the job is completed, the draft is issued and paid, the rest of INV-0001 is paid,
-        // an entry is lengthened and a new one is logged.
-        $this->travel(5)->minutes();
-        $job = $data['jobs']['standard'][0];
-        $data['jobs'] = ['completed' => [$job + ['completedDate' => '2025-06-30T00:00:00']]];
-        $data['invoices'][0]['amountPaid'] = 451;
-        $data['invoices'][0]['payments'][] = ['date' => '2025-04-02T00:00:00', 'amount' => 251, 'reference' => 'EFT 2'];
-        $data['invoices'][1] = array_merge($data['invoices'][1], [
-            'invoiceNumber' => 'INV-0002', 'status' => 'approved', 'amountExTax' => 300, 'amountIncTax' => 330, 'amountPaid' => 330,
-            'payments' => [['date' => '2025-04-20T00:00:00', 'amount' => 330, 'reference' => 'Card']],
-        ]);
-        $data['invoices'][1]['jobs'][0]['tasks'][0] = array_merge($data['invoices'][1]['jobs'][0]['tasks'][0], ['time' => 120, 'amount' => 300]);
-        $data['timesheets'][2]['time'] = 90;
-        $data['timesheets'][2]['note'] = 'Longer than first thought';
-        $data['timesheets'][] = array_merge($data['timesheets'][1], ['uuid' => 'ts5', 'date' => '2025-06-04T00:00:00', 'time' => 15]);
-        $this->fakeApi($data);
-
-        $this->download(true);
-        $this->postJson(route('setup.workflowmax.preview'), ['staff' => ['s9' => 'skip']])->assertOk()->assertJson(['counts' => [
-            'jobs' => ['updated' => 1], 'invoices' => ['updated' => 2], 'payments' => ['created' => 2], 'time' => ['updated' => 1, 'created' => 1],
-        ]]);
-        $this->postJson(route('setup.workflowmax.import'), ['staff' => ['s9' => 'skip']])->assertOk();
-
-        $this->assertSame('completed', WorkJob::sole()->state);
-        $this->assertSame('paid', Invoice::where('reference', 'INV-0001')->sole()->status);
-        $draft->refresh();
-        $this->assertSame(['INV-0002', 'paid'], [$draft->reference, $draft->status]);
-        $this->assertSame(['subtotal' => 30000, 'gst' => 3000, 'total' => 33000], $draft->load('items')->totals());
-        $this->assertSame(1, $draft->items()->count());
-        $longer = TimesheetEntry::where('import_source', 'ts3')->sole();
-        $this->assertSame(['1.50', 'Longer than first thought'], [$longer->hours, $longer->notes]);
-        $this->assertSame('0.25', TimesheetEntry::where('import_source', 'ts5')->sole()->hours);
-        $this->assertSame(3, \App\Models\InvoicePayment::count());
-
-        // Once something is changed here, WorkflowCraft's version is kept.
-        $this->travel(5)->minutes();
-        WorkJob::sole()->update(['state' => 'on_hold']);
-        $longer->update(['hours' => '2.00']);
-        $data['timesheets'][2]['time'] = 120;
-        $this->fakeApi($data);
-        $this->download(true);
-        $this->postJson(route('setup.workflowmax.preview'), ['staff' => ['s9' => 'skip']])->assertOk()
-            ->assertJson(['counts' => ['jobs' => ['matched' => 1], 'invoices' => ['matched' => 2], 'time' => ['matched' => 4]]]);
-        $this->postJson(route('setup.workflowmax.import'), ['staff' => ['s9' => 'skip']])->assertOk();
-        $this->assertSame('on_hold', WorkJob::sole()->state);
-        $this->assertSame('2.00', $longer->fresh()->hours);
-        $this->assertSame(3, \App\Models\InvoicePayment::count());
     }
 }

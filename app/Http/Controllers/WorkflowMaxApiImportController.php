@@ -69,16 +69,12 @@ class WorkflowMaxApiImportController extends Controller
         $request->session()->forget('workflowmax_api_preview');
         $download->forget();
         app(ImportedTimeCutover::class)->apply();
-        // Records not changed here after this point follow WorkflowMax on the next resync.
-        WorkflowMaxConnection::first()?->forceFill(['last_synced_at' => now()])->save();
         $time = $result['counts']['time'] ?? [];
         $placed = ($time['created'] ?? 0) + ($time['moved'] ?? 0);
         $billed = $result['counts']['time_invoiced']['created'] ?? 0;
         $created = array_sum(array_map(fn ($outcomes) => $outcomes['created'] ?? 0, array_diff_key($result['counts'], array_flip(['time', 'time_invoiced', 'timesheets']))));
-        $updated = array_sum(array_map(fn ($outcomes) => $outcomes['updated'] ?? 0, array_intersect_key($result['counts'], array_flip(['jobs', 'invoices', 'time']))));
         $request->session()->flash('notice', 'WorkflowMax import finished: '.number_format($created).' new records, and '.number_format($placed).' time entries on timesheets'
-            .($billed ? ', '.number_format($billed).' of them linked to their invoices' : '').'.'
-            .($updated ? ' '.number_format($updated).' jobs, invoices and time entries were updated from WorkflowMax.' : ''));
+            .($billed ? ', '.number_format($billed).' of them linked to their invoices' : '').'.');
 
         return response()->json(['redirect' => route('setup.import-page')]);
     }
