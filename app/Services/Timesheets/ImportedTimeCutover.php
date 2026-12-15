@@ -38,7 +38,7 @@ class ImportedTimeCutover
         return DB::transaction(function () use ($cutover) {
             Payroll::lockOrganisation();
             $lockedTo = Organisation::option('wip_lock_date');
-            $payroll = PayrollPeriod::whereNotNull('locked_at')->get(['start_date', 'end_date']);
+            $paid = PayrollPeriod::paidCheck();
             $rates = OrganisationMembership::where('organisation_id', Organisation::currentId())->pluck('base_pay_rate', 'user_id');
             $result = ['moved' => 0, 'kept' => 0];
 
@@ -46,7 +46,7 @@ class ImportedTimeCutover
                 ->with('assignment.job', 'assignment.task')->orderBy('user_id')->orderBy('entry_date')->orderBy('id')->get();
             foreach ($entries as $imported) {
                 $date = $imported->entry_date->toDateString();
-                $inLockedPayroll = $payroll->contains(fn ($period) => substr((string) $period->start_date, 0, 10) <= $date && substr((string) $period->end_date, 0, 10) >= $date);
+                $inLockedPayroll = $paid($imported->user_id, $date);
                 if (($lockedTo && $date <= $lockedTo) || $inLockedPayroll || ! $rates->has($imported->user_id)) {
                     $result['kept']++;
 

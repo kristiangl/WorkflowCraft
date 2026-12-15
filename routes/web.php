@@ -140,6 +140,8 @@ Route::middleware(['auth', SelectOrganisation::class, \App\Http\Middleware\Requi
         Route::get('/{period}', 'show')->name('show');
         Route::get('/{period}/export/{format}', 'export')->whereIn('format', ['csv', 'pdf', 'docx'])->name('export');
         Route::post('/{period}/lock', 'lock')->name('lock');
+        Route::post('/{period}/reopen', 'reopen')->name('reopen');
+        Route::delete('/{period}', 'destroy')->name('destroy');
         Route::post('/staff/{user}/entitlement', 'entitlement')->name('entitlement');
         Route::post('/staff/{user}/adjust', 'adjust')->name('adjust');
         Route::put('/staff/{user}/pay-details', 'payDetails')->name('pay-details');

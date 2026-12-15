@@ -67,18 +67,25 @@ Each staff member's tax and super details are set under **Finance → Payroll �
 
 Administrators create and finalise pay runs under **Finance → Payroll**.
 
-1. **Create** a period with a start date, end date and payment date. The form suggests the period after the last one. The end date can be up to a month ahead, so you can pay early. Periods cannot overlap.
+1. **Create** a period with a start date, end date and payment date. The form suggests the period after the last one. The end date can be up to a month ahead, so you can pay early. Periods can overlap (see below).
 2. **Open** it to see the preview: each person's earnings, gross, the tax to withhold, super and leave accrued. Anything still waiting for approval is listed at the top and left out.
 3. **Check the tax.** It is calculated from the ATO's Schedule 1 withholding formulas (2026–27 coefficients) for the pay's length, and can be changed before finalising. If the tax can't be calculated (a foreign resident, or a payment date with no coefficients loaded) you must enter it.
-4. **Finalise.** In one transaction this posts leave accrual and usage, writes a payslip line per person and marks every included entry and leave day as paid.
-5. **Export** the summary as CSV, PDF or Word, and open each payslip.
+4. **Choose who to pay.** Everyone with approved, unpaid time is ticked. Untick anyone you're not paying yet; their time stays unpaid for a later run.
+5. **Finalise.** In one transaction this posts leave accrual and usage, writes a payslip line per person and marks every included entry and leave day as paid.
+6. **Export** the summary as CSV, PDF or Word, and open each payslip.
 
 ### What a pay run includes
 
-A pay run pays all approved time and leave dated up to its end date that no earlier run has paid, from the first period's start (or the switch-over date, if later). So:
+A pay run pays approved time and leave dated up to its end date that no other run has paid, for the people ticked, from the first period's start (or the switch-over date, if later). Like invoices only picking up unbilled time, nothing is paid twice. So:
 
 - Time approved late, or added for a date in an earlier period, is paid in the next run and shown as **back pay** on the payslip.
-- There's no need for overlapping periods to catch up missed time.
+- Runs can cover the same dates. If one person is paid before another has entered their time, pay them in one run and the other in a second run for the same period.
+
+### Reopening and deleting a run
+
+**Reopen pay run** on a finalised run undoes it: its payslips and leave postings are removed and its time and leave become unpaid again. Correct what's needed and finalise it again. If a later run paid any of the same people, reopen that one first, because its leave balances were worked out on top of this one. Remember to correct anything already lodged through STP or paid to the bank.
+
+**Delete pay run** removes a run that isn't finalised. Reopen a finalised run before deleting it.
 
 Gross pay is worked time (hours × pay rate × multiplier) plus paid leave at the rate captured on approval. Combined work and leave on one day cannot exceed 24 hours. Net pay is gross less tax. Super is the super rate × ordinary time earnings (ordinary hours and paid leave, not overtime).
 
@@ -92,7 +99,7 @@ Staff see their own payslips under **Timesheets → Payslips**; administrators s
 
 ### What finalising protects
 
-Paid time and leave can't be edited or deleted. An approved timesheet with paid entries can still be reopened to add missed time; the paid entries stay locked and the new ones are paid in the next run. **Reset imported data** is unavailable for an organisation with a finalised pay run (see [WorkflowMax import](../admin/workflowmax-import.md#starting-again)).
+Paid time and leave can't be edited or deleted until its run is reopened. An approved timesheet with paid entries can still be reopened to add missed time; the paid entries stay locked and the new ones are paid in the next run. **Reset imported data** is unavailable for an organisation with a finalised pay run (see [WorkflowMax import](../admin/workflowmax-import.md#starting-again)).
 
 WorkflowCraft does not lodge Single Touch Payroll reports or pay super funds. Use the summary to enter the run in your STP-enabled payroll or accounting software.
 

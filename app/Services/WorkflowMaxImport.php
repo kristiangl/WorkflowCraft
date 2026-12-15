@@ -984,7 +984,7 @@ class WorkflowMaxImport
         $organisationId = Organisation::currentId();
         $openFrom = Organisation::option('time_cutover') ?: CarbonImmutable::now(Organisation::timezone())->toDateString();
         $lockedTo = Organisation::option('wip_lock_date');
-        $payroll = PayrollPeriod::whereNotNull('locked_at')->get(['start_date', 'end_date']);
+        $paid = PayrollPeriod::paidCheck();
         $rates = OrganisationMembership::where('organisation_id', $organisationId)->pluck('base_pay_rate', 'user_id');
         $voided = Invoice::whereIn('id', $invoices)->where('status', 'void')->pluck('id')->flip();
         $jobTasks = JobTask::whereIn('id', $assignments)->with('task', 'job')->get()->keyBy('id');
@@ -1087,7 +1087,7 @@ class WorkflowMaxImport
             if ($invoice === false) {
                 $unknownInvoice++;
             }
-            $inLockedPayroll = $payroll->contains(fn ($period) => substr((string) $period->start_date, 0, 10) <= $date && substr((string) $period->end_date, 0, 10) >= $date);
+            $inLockedPayroll = $paid($user, $date);
             $sheet = null;
             if ($invoice !== false && ! ($lockedTo && $date <= $lockedTo) && ! $inLockedPayroll) {
                 $sheets[$user] ??= TimesheetWeek::where('user_id', $user)->get();

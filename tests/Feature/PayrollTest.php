@@ -41,7 +41,7 @@ class PayrollTest extends TestCase
 
         $this->post(route('timesheets.decide', $sheet), ['decision' => 'approved'])->assertRedirect();
         $this->post(route('leave.review', $leave), ['decision' => 'approved'])->assertRedirect();
-        $this->post(route('payroll.lock', $period), ['payment_date' => '2026-07-13'])->assertSessionHasErrors('period');
+        $this->post(route('payroll.lock', $period), ['payment_date' => '2026-07-13', 'pay' => [$staff->id]])->assertSessionHasErrors('period');
         // Entitlements are full-time days; 12 qualifying hours earn 12 × 26 ÷ 260 = 1.2 hours of a 26-day entitlement.
         $this->post(route('payroll.entitlement', $staff), ['effective_from' => '2026-01-01', 'annual_leave_days' => 26, 'personal_leave_days' => 13])->assertRedirect();
         $this->assertEquals([7.6, 1976], [(float) \App\Models\LeaveEntitlement::sole()->hours_per_leave_day, (float) \App\Models\LeaveEntitlement::sole()->ordinary_hours_per_year]);
@@ -53,7 +53,7 @@ class PayrollTest extends TestCase
         // $600 of ordinary time earnings, leaving out overtime.
         $this->get(route('payroll.show', $period))->assertOk()->assertSee('$825.00')->assertSee('value="87.00"', false)->assertSee('$72.00')
             ->assertSee('Overtime ×1.5: 3.00 h × $75.00');
-        $this->post(route('payroll.lock', $period), ['payment_date' => '2026-07-13', 'tax' => [$staff->id => '87.00']])->assertRedirect();
+        $this->post(route('payroll.lock', $period), ['payment_date' => '2026-07-13', 'tax' => [$staff->id => '87.00'], 'pay' => [$staff->id]])->assertRedirect();
         $line = $period->fresh()->lines()->sole();
         $this->assertNotNull($period->fresh()->locked_at);
         $this->assertSame(['825.00', '87.00', '738.00', '600.00', '72.00'], [$line->gross_amount, $line->tax_amount, $line->net_amount, $line->ote_amount, $line->super_amount]);
@@ -63,7 +63,7 @@ class PayrollTest extends TestCase
         $this->assertSame(0.6, (float) LeaveLedgerEntry::where('leave_type', 'personal')->where('kind', 'accrual')->sole()->hours);
         $this->assertSame(-4.0, (float) LeaveLedgerEntry::where('kind', 'usage')->sole()->hours);
         $this->assertSame('-2.80', $line->leave['annual']['balance']);
-        $this->post(route('payroll.lock', $period), ['payment_date' => '2026-07-13'])->assertConflict();
+        $this->post(route('payroll.lock', $period), ['payment_date' => '2026-07-13', 'pay' => [$staff->id]])->assertConflict();
         $this->assertDatabaseCount('leave_ledger_entries', 3);
 
         $csv = $this->get(route('payroll.export', [$period, 'csv']))->assertOk()->streamedContent();
@@ -90,7 +90,7 @@ class PayrollTest extends TestCase
         $this->post(route('payroll.create'), ['start_date' => '2026-07-13', 'end_date' => '2026-07-19'])->assertRedirect();
         $next = PayrollPeriod::where('start_date', '2026-07-13')->sole();
         $this->get(route('payroll.show', $next))->assertOk()->assertSee('Ordinary hours (back pay): 1.00 h × $50.00');
-        $this->post(route('payroll.lock', $next), ['payment_date' => '2026-07-20'])->assertRedirect();
+        $this->post(route('payroll.lock', $next), ['payment_date' => '2026-07-20', 'pay' => [$staff->id]])->assertRedirect();
         $this->assertSame('50.00', $next->lines()->sole()->gross_amount);
         $this->assertSame(['gross' => 875.0, 'tax' => 87.0, 'net' => 788.0, 'super' => 78.0], $next->lines()->sole()->yearToDate());
     }
@@ -109,5 +109,68 @@ class PayrollTest extends TestCase
         $this->assertSame('158.00', $tax->calculate('1000', 7, true, true, '20', '2026-07-10')['amount']);
         $this->assertNull($tax->calculate('1000', 7, true, false, '0', '2026-07-10')['amount']);
         $this->assertNull($tax->calculate('1000', 7, true, true, '0', '2026-06-30')['amount']);
+    }
+
+    public function test_runs_can_overlap_pay_chosen_people_and_be_reopened(): void
+    {
+        $admin = User::factory()->create(['is_active' => true, 'role' => 'admin', 'base_pay_rate' => 60]);
+        $garry = User::factory()->create(['is_active' => true, 'base_pay_rate' => 40]);
+        $client = Client::create(['name' => 'Example client']);
+        $job = WorkJob::create(['client_id' => $client->id, 'job_number' => 'P-1', 'name' => 'Example job']);
+        $assignment = $job->jobTasks()->create(['task_id' => Task::create(['name' => 'Example task'])->id]);
+        foreach ([$admin, $garry] as $person) {
+            $sheet = TimesheetWeek::create(['user_id' => $person->id, 'week_start' => '2026-07-06', 'status' => 'approved']);
+            $sheet->entries()->create(['job_task_id' => $assignment->id, 'entry_date' => '2026-07-06', 'is_billable' => false, 'hours' => 8, 'multiplier' => 1,
+                'is_ordinary' => true, 'pay_rate' => $person->base_pay_rate, 'billable_rate' => 0, 'multiply_billable' => false]);
+        }
+        $this->actingAs($admin);
+        foreach ([$admin, $garry] as $person) {
+            $this->post(route('payroll.entitlement', $person), ['effective_from' => '2026-01-01', 'annual_leave_days' => 20, 'personal_leave_days' => 10])->assertRedirect();
+        }
+
+        // Pay only the admin first; nobody ticked is refused.
+        $this->post(route('payroll.create'), ['start_date' => '2026-07-06', 'end_date' => '2026-07-12'])->assertRedirect();
+        $first = PayrollPeriod::sole();
+        $this->get(route('payroll.show', $first))->assertOk()->assertSee('name="pay[]"', false);
+        $this->post(route('payroll.lock', $first), ['payment_date' => '2026-07-13'])->assertSessionHasErrors('pay');
+        $this->post(route('payroll.lock', $first), ['payment_date' => '2026-07-13', 'pay' => [$admin->id]])->assertRedirect();
+        $this->assertSame([$admin->id], $first->lines()->pluck('user_id')->all());
+
+        // A second run for the same dates pays Garry, and only Garry: the admin's time is already paid.
+        $this->post(route('payroll.create'), ['start_date' => '2026-07-06', 'end_date' => '2026-07-12'])->assertSessionHasNoErrors();
+        $second = PayrollPeriod::latest('id')->first();
+        $this->post(route('payroll.lock', $second), ['payment_date' => '2026-07-14', 'pay' => [$admin->id, $garry->id]])->assertRedirect();
+        $this->assertSame([$garry->id], $second->lines()->pluck('user_id')->all());
+        $this->assertSame('320.00', $second->lines()->sole()->gross_amount);
+
+        // Reopening the admin's run undoes it without touching Garry's, and it can be finalised again.
+        $this->post(route('payroll.reopen', $first))->assertRedirect();
+        $this->assertNull($first->fresh()->locked_at);
+        $this->assertSame(0, $first->lines()->count());
+        $this->assertSame(0, LeaveLedgerEntry::where('payroll_period_id', $first->id)->count());
+        $this->assertSame(1, \App\Models\TimesheetEntry::whereNull('payroll_period_id')->count());
+        $this->assertNotNull($second->fresh()->locked_at);
+        $this->post(route('payroll.lock', $first), ['payment_date' => '2026-07-13', 'pay' => [$admin->id]])->assertRedirect();
+        $this->assertSame('480.00', $first->lines()->sole()->gross_amount);
+
+        // A run can't be reopened while a later run paid the same person, and only an open run can be deleted.
+        $this->post(route('payroll.create'), ['start_date' => '2026-07-13', 'end_date' => '2026-07-19'])->assertRedirect();
+        $third = PayrollPeriod::latest('id')->first();
+        $this->delete(route('payroll.destroy', $first))->assertConflict();
+        $this->delete(route('payroll.destroy', $third))->assertRedirect(route('payroll.index'));
+        $this->assertNull(PayrollPeriod::find($third->id));
+        $this->post(route('payroll.reopen', $second))->assertRedirect();
+        $garrySheet = TimesheetWeek::where('user_id', $garry->id)->sole();
+        $garrySheet->entries()->create(['job_task_id' => $assignment->id, 'entry_date' => '2026-07-07', 'is_billable' => false, 'hours' => 2, 'multiplier' => 1,
+            'is_ordinary' => true, 'pay_rate' => 40, 'billable_rate' => 0, 'multiply_billable' => false]);
+        $this->post(route('payroll.lock', $second), ['payment_date' => '2026-07-14', 'pay' => [$garry->id]])->assertRedirect();
+        $this->post(route('payroll.create'), ['start_date' => '2026-07-13', 'end_date' => '2026-07-19'])->assertRedirect();
+        $later = PayrollPeriod::latest('id')->first();
+        $this->assertSame('400.00', $second->lines()->sole()->gross_amount);
+        TimesheetWeek::create(['user_id' => $garry->id, 'week_start' => '2026-07-13', 'status' => 'approved'])->entries()->create(['job_task_id' => $assignment->id,
+            'entry_date' => '2026-07-14', 'is_billable' => false, 'hours' => 1, 'multiplier' => 1, 'is_ordinary' => true, 'pay_rate' => 40, 'billable_rate' => 0, 'multiply_billable' => false]);
+        $this->post(route('payroll.lock', $later), ['payment_date' => '2026-07-20', 'pay' => [$garry->id]])->assertRedirect();
+        $this->post(route('payroll.reopen', $second))->assertSessionHasErrors('period');
+        $this->assertNotNull($second->fresh()->locked_at);
     }
 }

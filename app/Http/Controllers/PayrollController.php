@@ -48,14 +48,9 @@ class PayrollController extends Controller
         ]);
         $dates['payment_date'] ??= $dates['end_date'];
 
-        $period = DB::transaction(function () use ($dates) {
-            Payroll::lockOrganisation();
-            if (PayrollPeriod::where('start_date', '<=', $dates['end_date'])->where('end_date', '>=', $dates['start_date'])->exists()) {
-                throw ValidationException::withMessages(['start_date' => 'Payroll periods cannot overlap.']);
-            }
-
-            return PayrollPeriod::create($dates);
-        }, 3);
+        // Periods may overlap: a run only ever pays time no other run has paid, so someone paid early or late gets a run
+        // of their own for the same dates without anyone being paid twice.
+        $period = PayrollPeriod::create($dates);
 
         return redirect()->route('payroll.show', $period)->with('notice', 'Payroll period created.');
     }
@@ -106,10 +101,31 @@ class PayrollController extends Controller
             'payment_date' => 'required|date_format:Y-m-d',
             'tax' => 'nullable|array',
             'tax.*' => 'nullable|numeric|decimal:0,2|min:0|max:9999999',
-        ], ['tax.*.numeric' => 'Enter tax as an amount in dollars.']);
-        $payroll->lock($period, $request->user(), $data['payment_date'], $data['tax'] ?? []);
+            'pay' => 'required|array|min:1',
+            'pay.*' => 'integer',
+        ], ['tax.*.numeric' => 'Enter tax as an amount in dollars.', 'pay.required' => 'Choose at least one person to pay.']);
+        $payroll->lock($period, $request->user(), $data['payment_date'], $data['tax'] ?? [], array_map('intval', $data['pay']));
 
         return redirect()->route('payroll.show', $period)->with('notice', 'Pay run finalised. Payslips are ready and leave has been posted.');
+    }
+
+    /** Undo a finalised run so it can be corrected and finalised again. */
+    public function reopen(Request $request, PayrollPeriod $period, Payroll $payroll)
+    {
+        $this->admin($request);
+        $payroll->reopen($period);
+
+        return redirect()->route('payroll.show', $period)->with('notice', 'Pay run reopened. Its payslips and leave postings were removed and its time is unpaid again.');
+    }
+
+    /** Delete a pay run that isn't finalised. Reopen a finalised one first. */
+    public function destroy(Request $request, PayrollPeriod $period)
+    {
+        $this->admin($request);
+        $deleted = PayrollPeriod::whereKey($period->id)->whereNull('locked_at')->delete();
+        abort_unless($deleted, 409, 'Reopen this pay run before deleting it.');
+
+        return redirect()->route('payroll.index')->with('notice', 'Pay run deleted.');
     }
 
     /** Tax and super details used to work out each person's pay. */
