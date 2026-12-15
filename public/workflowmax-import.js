@@ -5,6 +5,7 @@ const fileInput = form.elements.archive ?? null;
 const previewButton = form.querySelector('[type="submit"]');
 const importButton = form.querySelector('[data-confirm]');
 const refreshButton = form.querySelector('[data-refresh]');
+const resyncButton = form.querySelector('[data-resync]');
 const results = form.querySelector('[data-results]');
 const historical = form.dataset.importMode === 'historical-time';
 const api = form.dataset.importMode === 'api';
@@ -251,7 +252,9 @@ async function download(restart, progress) {
     }
 }
 
-async function send(importing, restart = false) {
+// A resync downloads afresh, previews, and imports straight away unless a new WorkflowMax staff member needs a choice.
+async function send(importing, restart = false, resync = false) {
+    let continueResync = false;
     const body = new FormData(form);
     for (const [sourceId, value] of choices) {
         body.append(`staff[${sourceId}]`, value);
@@ -260,6 +263,9 @@ async function send(importing, restart = false) {
     previewButton.disabled = true;
     if (refreshButton) {
         refreshButton.disabled = true;
+    }
+    if (resyncButton) {
+        resyncButton.disabled = true;
     }
     if (fileInput) {
         fileInput.disabled = true;
@@ -328,6 +334,13 @@ async function send(importing, restart = false) {
         stale = false;
         previewButton.textContent = 'Update preview';
         importButton.hidden = !payload.can_import;
+        if (resync && payload.can_import) {
+            if (staff.some(needsChoice)) {
+                results.prepend(element('p', { className: 'notice', textContent: 'WorkflowMax has staff who need a choice. Choose for them below, then select “Update preview” and “Import records” to finish the resync.' }));
+            } else {
+                continueResync = true;
+            }
+        }
     } catch (error) {
         results.querySelector('[data-request-error]')?.remove();
         const message = element('p', { className: 'errors', textContent: error.message });
@@ -340,9 +353,15 @@ async function send(importing, restart = false) {
             refreshButton.disabled = false;
             refreshButton.hidden = !downloaded;
         }
+        if (resyncButton) {
+            resyncButton.disabled = false;
+        }
         if (fileInput) {
             fileInput.disabled = false;
         }
+    }
+    if (continueResync) {
+        await send(true);
     }
 }
 
@@ -359,4 +378,5 @@ importButton.addEventListener('click', () => {
 });
 
 refreshButton?.addEventListener('click', () => send(false, true));
+resyncButton?.addEventListener('click', () => send(false, true, true));
 }

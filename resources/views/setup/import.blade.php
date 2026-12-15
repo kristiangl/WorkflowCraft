@@ -27,12 +27,17 @@
         </div>
         <h3>Import from WorkflowMax</h3>
         <p>Brings in staff, clients, contacts, jobs, tasks, invoices, payments, costs and every time entry. Records already here, including anything from an earlier export, are matched and only empty fields are filled in.</p>
+        <p>While you’re still working in WorkflowMax, <strong>Resync from WorkflowMax</strong> pulls in anything new. Jobs, draft invoices and time you haven’t changed in WorkflowCraft since the last sync are updated to match WorkflowMax, and issued invoices pick up new payments and become paid or cancelled when WorkflowMax says so.
+            @if($connection->last_synced_at)<span class="muted">Last synced {{ $connection->last_synced_at->timezone(\App\Models\Organisation::timezone())->format('j M Y, g:i a') }}.</span>@endif</p>
         <p>Time goes onto people’s timesheets as normal entries, linked to the invoices that billed it, so it can be edited and is never billed twice. Timesheets for periods before the <a class="text-link" href="#switch-over">switch-over date</a> (or before today, if there isn’t one) are approved. Time already imported as history moves onto them.</p>
         <p class="muted">The download runs at WorkflowMax’s limit of 60 requests a minute, so a long history can take a few minutes. Keep this page open until the preview appears.</p>
         <form class="form-stack" method="post" action="{{ route('setup.workflowmax.preview') }}" data-import-form data-import-mode="api"
             data-import-url="{{ route('setup.workflowmax.import') }}" data-download-url="{{ route('setup.workflowmax.download') }}">
             @csrf
             <div class="actions">
+                @if($connection->last_synced_at || $organisation->workflowmax_imported_at)
+                    <button class="button primary" type="button" data-resync>Resync from WorkflowMax</button>
+                @endif
                 <button class="button subdued" type="submit">Preview import</button>
                 <button class="button primary" type="button" data-confirm hidden>Import records</button>
                 <button class="button subdued" type="button" data-refresh hidden>Download again</button>

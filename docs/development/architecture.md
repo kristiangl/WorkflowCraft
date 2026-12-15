@@ -91,7 +91,7 @@ Transactions pass an attempt count of 3 to ride out lock waits.
 | Payroll | `Services/Payroll.php` | Locking, accrual and ledger posting |
 | Reports | `Services/Reports/ReportCatalogue.php`, `ReportRunner.php` | Field definitions per type, then filter, sort, group, total |
 | Exports | `Services/TableExport.php` | CSV, PDF and Word tables with document-template branding |
-| WorkflowMax import | `Services/WorkflowMaxImport.php`, `WorkflowMaxTimeImport.php` | Idempotent, rollback-able preview, match-by-ID |
+| WorkflowMax import | `Services/WorkflowMaxImport.php`, `WorkflowMaxTimeImport.php` | Idempotent, rollback-able preview, match-by-ID. API imports also resync: records whose `updated_at` is no later than `workflowmax_connections.last_synced_at` follow WorkflowMax (jobs overwritten, draft invoices rebuilt, issued invoices only move forward, open time entries updated) |
 | Updater | `Services/Updates/Updater.php`, `ReleaseSwap.php` | In-app update steps and rollback |
 | Release signatures | `Support/ReleaseSignature.php` | Ed25519 verification |
 

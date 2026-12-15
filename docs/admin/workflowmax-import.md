@@ -65,6 +65,19 @@ Time is handled differently from the export:
 
 Importing again matches what's already there and adds nothing twice.
 
+## Resyncing while you still use WorkflowMax
+
+Until you switch over, keep working in WorkflowMax and select **Resync from WorkflowMax** (Settings → Import) whenever you want WorkflowCraft brought up to date. It downloads afresh and imports straight away using your saved staff choices. If WorkflowMax has a new staff member who needs a choice, it stops at the preview so you can choose, then **Update preview** and **Import records** finish it. The page shows when it last synced.
+
+A resync adds anything new (clients, jobs, tasks, invoices, payments, costs and time) and updates records you haven't changed in WorkflowCraft since the last sync:
+
+- **Jobs** take WorkflowMax's name, status, dates, manager, contact and budget, so a job completed there is completed here.
+- **Draft invoices** follow WorkflowMax completely, lines included. Once WorkflowMax issues one it gets its invoice number here too.
+- **Issued invoices** pick up new payments (matched by date and amount), and become paid or cancelled when WorkflowMax says so. Their lines are never rewritten and they never go back to draft.
+- **Time entries** take WorkflowMax's length, note and billability, unless they've been invoiced, are on a submitted timesheet after the switch-over date, are on or before the WIP lock date, or are in a locked payroll period.
+
+Anything you've edited in WorkflowCraft since the last sync keeps your version; only its empty fields are filled in. Time deleted in WorkflowMax isn't removed here. Clients and contacts only have empty fields filled in.
+
 ## Switch-over date
 
 Set **Switched from WorkflowMax on** (Settings → Import → Switch-over date) to the day you started recording time in WorkflowCraft. Imported time on or after that date moves onto each person's timesheet as normal entries: they can edit and submit them, and once approved they're paid and invoiced here like any other time. Time before the date stays as read-only history, because WorkflowMax already paid and invoiced it. The [API import](#importing-through-the-api) instead puts earlier time onto approved timesheets, linked to its invoices.

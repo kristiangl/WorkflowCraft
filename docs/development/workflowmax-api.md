@@ -12,6 +12,10 @@ Field lists extracted from the published WorkflowMax API v2 reference at https:/
 - Every call: `Authorization: Bearer {token}` and `account-id: {organisation ID}`. Base URL `https://api.workflowmax.com/v2`. JSON. Rate limit 60 requests per minute per Client ID and account; 429 responses carry `Retry-After`.
 - Lists take `page` and a page size (`pageSize` on most endpoints, `pagesize` on invoices, jobs and costs; up to 1000) and return `{ "data": [...], "total": n }`.
 
+## Resync rules (importer)
+
+`WorkflowMaxImport` treats a record from an earlier API import as still owned by WorkflowMax when its `updated_at` is on or before `workflowmax_connections.last_synced_at` (set by `WorkflowMaxApiImportController::import` after each import; before the first one, `organisations.workflowmax_imported_at` stands in). Those records follow WorkflowMax: jobs via `save(..., overwrite: true)` (never clearing `KEEP_WHEN_MISSING`), invoices via `syncInvoice()` (drafts rebuilt only when lines differ; issued invoices gain missing payments by date and amount and move approved → paid/void only), and time entries matched by their own WorkflowMax ID get hours, notes and billability when not invoiced, locked or on a submitted post-switch-over timesheet. Everything else keeps the fill-empty-fields rule. Export (ZIP) imports never resync. The **Resync from WorkflowMax** button in `public/workflowmax-import.js` runs download (restart) → preview → import, stopping at the preview if any staff need a choice.
+
 ## Endpoint fields
 
 ```

@@ -20,6 +20,7 @@ use App\Models\Task;
 use App\Models\TimesheetEntry;
 use App\Models\TimesheetWeek;
 use App\Models\User;
+use App\Models\WorkflowMaxConnection;
 use App\Models\WorkJob;
 use App\Services\Timesheets\TimesheetPeriod;
 use Brick\Math\BigDecimal;
@@ -78,6 +79,9 @@ class WorkflowMaxImport
     /** Exported files with nothing for WorkflowCraft to hold: lead stages configure a feature it does not have. */
     private const NOT_APPLICABLE = ['lead_stages'];
 
+    /** Attributes a resync never clears, because WorkflowMax leaving them out means they couldn't be matched, not that they're empty. */
+    private const KEEP_WHEN_MISSING = ['job_number', 'name', 'client_id', 'state', 'details'];
+
     private const STATES = ['active' => 'active', 'in progress' => 'active', 'on hold' => 'on_hold', 'completed' => 'completed', 'cancelled' => 'cancelled'];
 
     private array $refs = [];
@@ -101,6 +105,9 @@ class WorkflowMaxImport
     private array $created = [];
 
     private int $importer;
+
+    /** When the last API import finished; records unchanged here since then follow WorkflowMax. Null for export imports. */
+    private ?CarbonImmutable $syncedAt = null;
 
     /** @return array{0: array<string, array>, 1: int} the tables, and how many CSV files were not recognised */
     public function read(string $path): array
@@ -228,6 +235,7 @@ class WorkflowMaxImport
             $this->refs[$ref->source_type][$ref->source_id] = $ref->model_id;
         }
 
+        $this->syncedAt = isset($tables['api_time']) ? $this->lastSynced($organisation) : null;
         $this->timesheetRows = $tables['api_time'] ?? $tables['job_timesheets'];
         $this->created = [];
         $this->importStaff($tables['staff']);
@@ -521,7 +529,7 @@ class WorkflowMaxImport
                 $details['Phases'] = implode('; ', $phases[$id]);
             }
             $budget = $this->decimal($row['Budget'] ?? '');
-            $map[$id] = $this->save('jobs', 'job', $id, $job, WorkJob::class, [
+            $map[$id] = $this->save('jobs', 'job', $id, $job, WorkJob::class, overwrite: $job !== null && $this->untouched($job), attributes: [
                 'job_number' => $number, 'name' => $this->text($row['Name']), 'client_id' => $clients[$row['Client']] ?? $job?->client_id,
                 'state' => self::STATES[$status] ?? $job?->state, 'description' => $this->optional($row['Description'] ?? '', 20000),
                 'client_order_number' => $this->optional($row['Client Order Number'] ?? ''),
@@ -680,7 +688,7 @@ class WorkflowMaxImport
             $draft = strcasecmp($row['Invoice Number'], 'Draft') === 0;
             $reference = $draft ? null : $this->text($row['Invoice Number'], 50);
             $invoice = $this->find('invoice', $id, fn () => $reference ? Invoice::where('reference', $reference)->first() : null);
-            if ($invoice) {
+            if ($invoice && ! $this->untouched($invoice)) {
                 $map[$id] = $invoice->id;
                 $this->link('invoice', $id, $invoice);
                 $this->count('invoices', 'matched');
@@ -704,10 +712,8 @@ class WorkflowMaxImport
             };
             $invoiceDate = $this->date($row['Invoice Date']) ?? throw new InvalidArgumentException('An invoice has no invoice date.');
             $mode = $this->value($row['Invoice Mode']);
-
-            $invoice = new Invoice([
-                'work_job_id' => $jobOf[$id] ?? null, 'created_by' => $this->importer, 'request_key' => (string) Str::uuid(),
-                'reference' => $reference, 'number' => $draft ? (int) Invoice::max('number') + 1 : null,
+            $attributes = [
+                'work_job_id' => $jobOf[$id] ?? null, 'reference' => $reference,
                 'description' => $this->optional($row['Invoice Description'] ?? '', 20000),
                 'client_name' => $clientNames[$clients[$row['Client Id']] ?? 0] ?? 'Unknown client', 'organisation_name' => $organisationName,
                 'mode' => strcasecmp($mode, 'Actual') === 0 ? 'actual' : 'fixed', 'status' => $status,
@@ -716,9 +722,8 @@ class WorkflowMaxImport
                 'approved_by' => in_array($status, ['approved', 'paid'], true) ? $this->importer : null,
                 'approved_at' => in_array($status, ['approved', 'paid'], true) ? $invoiceDate : null,
                 'paid_at' => $status === 'paid' ? $lastPayment : null, 'voided_at' => $status === 'void' ? $invoiceDate : null,
-            ]);
-            $invoice->save();
-
+            ];
+            $items = [];
             $lineTotal = BigDecimal::zero();
             foreach ($lines[$id] ?? [] as [$kind, $line]) {
                 $amount = $this->decimal($line['Final Amount']) ?? '0';
@@ -729,7 +734,7 @@ class WorkflowMaxImport
                 }
                 $minutes = $kind === 'task' ? $this->decimal($line['Time'] ?? '') : null;
                 $unit = $this->decimal($kind === 'task' ? ($line['Billable Rate'] ?? '') : ($line['Unit Price'] ?? ''));
-                $invoice->items()->create([
+                $items[] = [
                     'kind' => $kind, 'job_task_id' => $kind === 'task' ? ($assignments[$line['Job Task Id']] ?? null) : null,
                     'minutes' => $minutes !== null ? (int) round((float) $minutes) : null,
                     'quantity' => $kind === 'cost' ? $this->decimal($line['Quantity'] ?? '') : null,
@@ -739,16 +744,32 @@ class WorkflowMaxImport
                         ? $this->taskLine($line, $assignments, $tasks, $jobTaskLabels, $taskNames)
                         : implode(' · ', array_filter([$line['Invoice Cost Description'], $line['Invoice Cost Notes'] ?? '', $this->quantity($line)])), 0, 20000),
                     'amount_cents' => $this->cents($amount), 'gst_rate' => $rate,
-                ]);
+                ];
             }
+            $received = array_map(fn ($payment) => [
+                'paid_on' => $this->date($payment['Date']) ?? $invoiceDate, 'amount_cents' => $this->cents($this->decimal($payment['Amount']) ?? '0'),
+                'reference' => $this->optional($payment['Reference'] ?? ''),
+            ], $payments[$id] ?? []);
+
+            if ($invoice) {
+                $this->syncInvoice($invoice, $attributes, $items, $received);
+                $map[$id] = $invoice->id;
+                $this->link('invoice', $id, $invoice);
+                continue;
+            }
+
             if (! $lineTotal->isEqualTo($subtotal)) {
                 $this->warnings[] = "Invoice {$row['Invoice Number']}: its lines add up to {$lineTotal} but WorkflowMax approved {$subtotal}. Check it after importing.";
             }
-            foreach ($payments[$id] ?? [] as $payment) {
-                $invoice->payments()->create([
-                    'paid_on' => $this->date($payment['Date']) ?? $invoiceDate, 'amount_cents' => $this->cents($this->decimal($payment['Amount']) ?? '0'),
-                    'reference' => $this->optional($payment['Reference'] ?? ''),
-                ]);
+            $invoice = new Invoice($attributes + [
+                'created_by' => $this->importer, 'request_key' => (string) Str::uuid(), 'number' => $draft ? (int) Invoice::max('number') + 1 : null,
+            ]);
+            $invoice->save();
+            foreach ($items as $item) {
+                $invoice->items()->create($item);
+            }
+            foreach ($received as $payment) {
+                $invoice->payments()->create($payment);
                 $this->count('payments', 'created');
             }
 
@@ -758,6 +779,61 @@ class WorkflowMaxImport
         }
 
         return $map;
+    }
+
+    /**
+     * Bring an imported invoice that hasn't been changed here up to date with WorkflowMax. A draft follows WorkflowMax
+     * completely, lines included. An issued invoice only moves forward: new payments are added, and it becomes paid or
+     * void when WorkflowMax says so. It never goes back to draft and its lines are never rewritten.
+     */
+    private function syncInvoice(Invoice $invoice, array $attributes, array $items, array $received): void
+    {
+        $changed = false;
+        if ($invoice->status === 'draft') {
+            $invoice->fill($attributes);
+            $line = function (array $item) {
+                $item = array_map(fn ($value) => $value === null ? null : (string) $value,
+                    array_intersect_key($item + ['quantity' => null], array_flip(['kind', 'job_task_id', 'minutes', 'quantity', 'unit_cents', 'note', 'description', 'amount_cents', 'gst_rate'])));
+                $item['quantity'] = $item['quantity'] === null ? null : (string) (float) $item['quantity'];
+                ksort($item);
+
+                return $item;
+            };
+            $current = $invoice->items()->orderBy('id')->get()->map(fn ($item) => $line($item->getAttributes()))->all();
+            $wanted = array_map($line, $items);
+            if ($current !== $wanted) {
+                $invoice->items()->delete();
+                foreach ($items as $item) {
+                    $invoice->items()->create($item);
+                }
+                $changed = true;
+            }
+        } elseif ($invoice->status === 'approved' && $attributes['status'] === 'void') {
+            $invoice->fill(['status' => 'void', 'voided_at' => $attributes['voided_at']]);
+        }
+
+        // Payments are matched by date and amount, so one recorded twice in WorkflowMax is still added twice.
+        $have = $invoice->payments()->get()->map(fn ($payment) => substr((string) $payment->paid_on, 0, 10).'|'.$payment->amount_cents)->countBy()->all();
+        foreach ($received as $payment) {
+            $key = $payment['paid_on'].'|'.$payment['amount_cents'];
+            if (($have[$key] ?? 0) > 0) {
+                $have[$key]--;
+                continue;
+            }
+            $invoice->payments()->create($payment);
+            $this->count('payments', 'created');
+            $changed = true;
+        }
+        if ($invoice->status === 'approved' && $attributes['status'] === 'paid') {
+            $invoice->fill(['status' => 'paid', 'paid_at' => $attributes['paid_at']]);
+        }
+
+        $changed = $invoice->isDirty() || $changed;
+        if ($changed) {
+            $invoice->updated_at = now();
+            $invoice->save();
+        }
+        $this->count('invoices', $changed ? 'updated' : 'matched');
     }
 
     private function importCosts(array $rows, array $invoiceCosts, array $jobs, array $invoices): void
@@ -884,7 +960,7 @@ class WorkflowMaxImport
 
         // Entries an earlier import put on timesheets or kept as history, by WorkflowMax ID and, in case an export
         // used other IDs, by person, job task, date and length.
-        $placed = TimesheetEntry::whereNotNull('import_source')->whereHas('week')->with('week:id,user_id')->get(['id', 'timesheet_week_id', 'job_task_id', 'entry_date', 'hours', 'invoice_id', 'import_source']);
+        $placed = TimesheetEntry::whereNotNull('import_source')->whereHas('week')->with('week:id,user_id,status')->get(['id', 'timesheet_week_id', 'job_task_id', 'entry_date', 'hours', 'notes', 'is_billable', 'invoice_id', 'import_source', 'updated_at']);
         $placedById = $placed->keyBy('import_source');
         $placedByShape = $placed->groupBy(fn ($entry) => $this->timeShape($entry->week->user_id, $entry->job_task_id, $entry->entry_date->toDateString(), (int) round((float) $entry->hours * 60)))->map->all()->all();
         $history = HistoricalTimeEntry::get(['id', 'source_id', 'user_id', 'job_task_id', 'entry_date', 'minutes']);
@@ -930,7 +1006,22 @@ class WorkflowMaxImport
                     TimesheetEntry::whereKey($entry->id)->whereNull('invoice_id')->update(['invoice_id' => $invoice]);
                     $this->count('time_invoiced', 'created');
                 }
-                $this->count('time', 'matched');
+                $inLockedPayroll = $payroll->contains(fn ($period) => substr((string) $period->start_date, 0, 10) <= $date && substr((string) $period->end_date, 0, 10) >= $date);
+                $open = $entry->invoice_id === null && ! $invoice && ! ($lockedTo && $date <= $lockedTo) && ! $inLockedPayroll
+                    && ($entry->week->status === 'draft' || $date < $openFrom);
+                $changed = false;
+                if ($open && $this->untouched($entry) && $entry->import_source === $id) {
+                    // Still being worked on in WorkflowMax: follow its length, note and billability.
+                    $entry->fill([
+                        'hours' => number_format(round($minutes / 60, 2), 2, '.', ''), 'is_billable' => $this->flag($row['Billable']),
+                        'notes' => $row['Note'] === '' ? null : mb_substr($row['Note'], 0, 2000),
+                    ]);
+                    $changed = $entry->isDirty();
+                    if ($changed) {
+                        $entry->save();
+                    }
+                }
+                $this->count('time', $changed ? 'updated' : 'matched');
                 continue;
             }
 
@@ -1047,9 +1138,21 @@ class WorkflowMaxImport
      *
      * @param  class-string<Model>  $class
      */
-    private function save(string $counter, string $type, string $sourceId, ?Model $model, string $class, array $attributes): Model
+    private function save(string $counter, string $type, string $sourceId, ?Model $model, string $class, array $attributes, bool $overwrite = false): Model
     {
-        if ($model === null) {
+        if ($model !== null && $overwrite) {
+            // Still kept in WorkflowMax and not changed here since the last sync, so WorkflowMax's values win.
+            foreach ($attributes as $key => $value) {
+                if ($value !== null || ! in_array($key, self::KEEP_WHEN_MISSING, true)) {
+                    $model->setAttribute($key, $value);
+                }
+            }
+            $changed = $model->isDirty();
+            if ($changed) {
+                $model->save();
+            }
+            $this->count($counter, $changed ? 'updated' : 'matched');
+        } elseif ($model === null) {
             $model = new $class(array_filter($attributes, fn ($value) => $value !== null));
             $model->save();
             $this->count($counter, 'created');
@@ -1079,6 +1182,23 @@ class WorkflowMaxImport
         $this->link($type, $sourceId, $model);
 
         return $model;
+    }
+
+    private function lastSynced(Organisation $organisation): ?CarbonImmutable
+    {
+        $connection = WorkflowMaxConnection::first();
+        if ($connection?->last_synced_at) {
+            return $connection->last_synced_at;
+        }
+
+        // Imported through the API before resyncs were recorded: the first import is the safe starting point.
+        return $organisation->workflowmax_imported_at ? CarbonImmutable::parse($organisation->workflowmax_imported_at) : null;
+    }
+
+    /** Whether a record from an earlier import hasn't been changed in WorkflowCraft since the last sync. */
+    private function untouched(Model $model): bool
+    {
+        return $this->syncedAt !== null && $model->updated_at !== null && $model->updated_at->lessThanOrEqualTo($this->syncedAt);
     }
 
     private function find(string $type, string $sourceId, ?callable $fallback = null): ?Model
